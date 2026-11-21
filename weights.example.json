@@ -1,0 +1,11 @@
+{
+    "ip_address": 0.60,
+    "url_length": 0.20,
+    "hyphens": 0.35,
+    "no_https": 0.25,
+    "homoglyphs": 0.75,
+    "whois": 0.45,
+    "ssl": 0.30,
+    "redirects": 0.30,
+    "blacklist": 0.95
+}
