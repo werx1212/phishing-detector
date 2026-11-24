@@ -1,9 +1,10 @@
 """Проверки ссылки через сторонние сервисы (WHOIS, SSL, переадресации, HTTPS).
 
+Модуль узнаёт возраст домена через WHOIS, читает SSL-сертификат сайта
+и проверяет переадресации.
+
 Владелец: Участник 2.
 """
-
-# Импортируем библиотеки
 
 import socket
 import ssl
@@ -12,58 +13,65 @@ from urllib.parse import urlsplit
 
 import requests
 
-# Импортируем функции из exceptions.py, models.py и static_checks.py
-
 from phishing_detector.exceptions import NetworkCheckError
 from phishing_detector.models import CheckResult
 #from phishing_detector.static_checks import extract_host
 
-
-
-# Константы
-
+#: Возраст домена в днях, младше которого домен считается очень молодым.
 YOUNG_DOMAIN_DAYS = 180
+
+#: Возраст домена в днях, младше которого домен считается новым.
 NEW_DOMAIN_DAYS = 365
+
+#: Возраст сертификата в днях, младше которого он считается свежим.
 FRESH_CERT_DAYS = 30
+
+#: Сколько переадресаций допустимо до того, как это станет подозрительным.
 MAX_REDIRECTS = 2
 
-# Бесплатные центры сертификации
+#: Бесплатные центры сертификации (ищутся как подстрока в названии эмитента).
+FREE_ISSUERS = ("let's encrypt", "zerossl", "cpanel", "buypass")
 
-FREE_ISSUERS = ("let's encrypt", "serossl", "cpanel", "buypass")
-
-# Зоны второго уровня, где домен регистрируется на третьем, хотя обычно на втором
-
+#: Зоны второго уровня, где домен регистрируется на третьем уровне, а не на втором.
 SECOND_LEVEL_ZONES = {
     "co.uk", "org.uk", "ac.uk", "com.ru", "net.ru", "org.ru", "msk.ru",
     "spb.ru", "com.ua", "com.br", "com.au", "co.jp", "com.cn", "com.tr"
 }
 
 
-
-# Функции
-
-# Определяем какой домен куплен
-
 def registered_domain(host):
-    """
-    Из полного хоста получает домен,
-    который покупают у регистратора:
-    login.example.com → example.com, 
-    a.b.example.co.uk → example.co.uk
+    """Получает из полного хоста домен, который покупают у регистратора.
+
     Нужен для WHOIS и для сравнения доменов при переадресации.
+    Например, ``login.example.com`` → ``example.com``,
+    ``a.b.example.co.uk`` → ``example.co.uk``.
+
+    Args:
+        host (str): Полное имя хоста.
+
+    Returns:
+        str: Регистрируемый домен в нижнем регистре.
     """
     labels = host.lower().strip(".").split(".")
     if len(labels) >= 3 and ".".join(labels[-2:]) in SECOND_LEVEL_ZONES:
         return ".".join(labels[-3:])
     return ".".join(labels[-2:])
 
-# Достаем дату из ответа WHOIS (приводим к одной дате, так как разные сервера
-# WHOIS отдают разные даты, то есть мы получаем несколько дат сразу)
 
 def _first_date(value):
-    """
-    Достает дату из ответа WHOIS
-    (приводит к одной дате, так как разные сервера WHOIS отдают разные даты, то есть мы получаем несколько дат сразу)
+    """Достаёт одну дату из ответа WHOIS.
+
+    Разные серверы WHOIS могут вернуть сразу несколько дат,
+    поэтому из списка берётся самая ранняя. Дата без часового
+    пояса считается датой в UTC.
+
+    Args:
+        value (datetime | list | tuple | None): Значение поля
+            ``creation_date`` из ответа WHOIS.
+
+    Returns:
+        datetime | None: Дата с часовым поясом или ``None``,
+        если даты в ответе нет.
     """
     if isinstance(value, (list, tuple)):
         dates = [item for item in value if isinstance(item, datetime)]
@@ -74,15 +82,23 @@ def _first_date(value):
         value = value.replace(tzinfo = timezone.utc)
     return value
 
-# Импортируем whois внутри функции, чтобы программа запускалась
-# и тесты проходили даже без установленной библиотеки
 
 def _default_whois(domain):
-    """
-    Импорт whois внутри функции;
-    нет библиотеки -> NetworkCheckError("Не установлена библиотека python-whois")
-    Вызов whois.whois(domain);
-    любое исключение -> NetworkCheckError с причиной
+    """Запрашивает WHOIS для домена через библиотеку python-whois.
+
+    Библиотека импортируется внутри функции, чтобы программа запускалась
+    и тесты проходили даже без неё.
+
+    Args:
+        domain (str): Регистрируемый домен.
+
+    Returns:
+        object: Ответ python-whois с полями ``creation_date``,
+        ``registrar`` и другими.
+
+    Raises:
+        NetworkCheckError: Библиотека не установлена или
+            WHOIS-сервер не ответил.
     """
     try:
         import whois
