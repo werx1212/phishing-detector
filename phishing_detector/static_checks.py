@@ -3,24 +3,24 @@
 Владелец: Участник 1. ТЗ: ТЗ/Участник 1 — static_checks, scoring.md
 """
 
-from .exceptions import InvalidURLError
+from phishing_detector.exceptions import InvalidURLError
 from urllib.parse import urlsplit
-
+from phishing_detector.models import CheckResult
+import ipaddress
 
 def normalize_url(raw_url):
 
     """Делает из того, что ввёл пользователь, ссылку, которую можно разобрать.
 
     Args: 
-    raw_url (str): ссылка, введённая пользователем.
+        raw_url (str): ссылка, введённая пользователем.
 
     Returns:
-    str: ссылка нужного формата в виде строки.
+        str: ссылка нужного формата в виде строки.
 
     Raises:
-    InvalidURLError: введённая строка не является корректной ссылкой.
+        InvalidURLError: введённая строка не является корректной ссылкой.
     """
-
     if isinstance(raw_url, str):
 
         raw_url = raw_url.strip()
@@ -33,8 +33,9 @@ def normalize_url(raw_url):
 
             if "://" not in raw_url:                        
                 raw_url = "http://" + raw_url
-            
-            return raw_url                              
+                
+            return raw_url 
+                                     
         else: 
             raise InvalidURLError("Ссылка не введена")        
     else: 
@@ -43,35 +44,65 @@ def normalize_url(raw_url):
 
 
 def extract_host(url) -> str:
-    """
-    Достаёт хост (домен или IP) из ссылки.
+    """Достаёт хост (домен или IP) из ссылки.
 
     Args: 
-    url (str): ссылка, введённая пользователем.
+        url (str): ссылка, введённая пользователем.
 
     Returns:
-    str: домен в нижнем регистре.
+        str: домен в нижнем регистре.
 
     Raises:
-    InvalidURLError: введённая строка не является корректной ссылкой.
+        InvalidURLError: введённая строка не является корректной ссылкой.
     """
-
     try:
         host = urlsplit(url).hostname
 
     except ValueError:
-        raise InvalidURLError("Разбор ссылки не удался")
+            raise InvalidURLError("Разбор ссылки не удался") 
 
     if urlsplit(url).scheme not in ("http", "https"):
-        
+            
         raise InvalidURLError("Схема не https или http")
-    
+        
     if host is None:
-        raise InvalidURLError("В ссылке не указан домен")
+            raise InvalidURLError("В ссылке не указан домен")
 
     return host.lower()
 
+
+
+def _parse_ip(host):
+    """Понимает, является ли домен IP-адресом, в том числе в скрытой записи.
     
+    Args: 
+        host (str): ссылка, введённая пользователем.
     
+    Returns:
+        IPv4Address | IPv6Address | None: IPv4Address, IPv6Address или None.
+       
+    Raises:
+        InvalidURLError: введённая строка не является корректной ссылкой.
+    """
+    try:
+        ipaddress.ip_address(host)
+        return ipaddress.ip_address(host)
     
+    except ValueError:
+         pass
+
+    try:
+        if host.startswith("0x"):
+            ip = int(host, 16)
+        else:
+            ip = int(host)
+        
+    except ValueError:
+        return None
+
+    try:
+        ipaddress.IPv4Address(ip)
+        return ipaddress.IPv4Address(ip)
     
+    except ValueError:
+        return None
