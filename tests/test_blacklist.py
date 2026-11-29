@@ -27,3 +27,23 @@ def test_canonical_url_custom_port():
 def test_canonical_url_bad_port():
     with raises(BlacklistError):
         canonical_url("https://evil.com:99999999/Login")
+
+
+def test_canonical_url_fragment():
+    result = canonical_url("HTTPS://Evil.COM:443/Login/#frag")
+    assert result == "https://evil.com/Login"
+
+
+def test_canonical_url_custom_port_empty_path():
+    result = canonical_url("http://a.com:8080/")
+    assert result == "http://a.com:8080"
+
+
+def test_canonical_url_query():
+    result = canonical_url("https://evil.com/login?id=1")
+    assert result == "https://evil.com/login?id=1"
+
+
+def test_canonical_url_spaces():
+    result = canonical_url(" https://evil.com/login ")
+    assert result == "https://evil.com/login"
