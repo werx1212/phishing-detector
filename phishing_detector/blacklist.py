@@ -30,6 +30,10 @@ def canonical_url(url: str) -> str:
     except ValueError as exc:
         raise BlacklistError(f"некорректная ссылка {url}") from exc
     host = parts.hostname
+    if not host:
+        raise BlacklistError(f"в ссылке нет адреса сайта: {url}")
+    if ":" in host:
+        host = "[" + host + "]"
     scheme = parts.scheme
     path = parts.path.rstrip('/')
     query = parts.query

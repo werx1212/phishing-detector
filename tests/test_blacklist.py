@@ -55,3 +55,15 @@ def test_canonical_url_spaces():
     """Проверяет, что пробелы по краям ссылки обрезаются."""
     result = canonical_url(" https://evil.com/login ")
     assert result == "https://evil.com/login"
+
+
+def test_canonical_url_no_host():
+    """Проверяет, что ссылка без адреса сайта даёт ошибку."""
+    with raises(BlacklistError):
+        canonical_url("http://:8080/")
+
+
+def test_canonical_url_ipv6():
+    """Проверяет, что у IPv6-адреса сохраняются квадратные скобки."""
+    result = canonical_url("http://[::1]:8080/")
+    assert result == "http://[::1]:8080"
