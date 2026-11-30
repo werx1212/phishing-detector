@@ -84,6 +84,7 @@ def _parse_ip(host):
     try:
         ip = ipaddress.ip_address(host)
         return ip
+    
     except ValueError:
         pass
 
@@ -91,12 +92,14 @@ def _parse_ip(host):
         if host.startswith("0x"):
             ip = int(host, 16)
         else:
-            ip = int(host)  
+            ip = int(host) 
+
     except ValueError:
         return None
 
     try:
         ipv4 = ipaddress.IPv4Address(ip)
         return ipv4
+    
     except ValueError:
         return None

@@ -12,7 +12,6 @@ from phishing_detector.static_checks import (
 from phishing_detector.exceptions import InvalidURLError
 
 
-
 def test_normalize_url():
     """Проверяет, является ли введённая ссылка корректной."""
 
