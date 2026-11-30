@@ -10,10 +10,7 @@ from phishing_detector.static_checks import (
     _parse_ip, 
 )
 from phishing_detector.exceptions import InvalidURLError
-<<<<<<< HEAD
-=======
 
->>>>>>> 66120dde8da99cf025e998deb4f786b19dbe46c7
 
 
 def test_normalize_url():
@@ -52,11 +49,7 @@ def test_normalize_url_is_none():
 
 
 
-<<<<<<< HEAD
 def test_extract_host_domain():
-=======
-def test_extract_host():
->>>>>>> 66120dde8da99cf025e998deb4f786b19dbe46c7
     """Проверяет, что при разборе ссылки извлекается 
     домен без порта в нижнем регистре.
     """
@@ -114,7 +107,7 @@ def test_parse_ip_str_domain():
 
 def test_parse_ip_host_out_of_range():
     """Проверяет, что слишком длинный хост не преобразуется в IPv4."""
-<<<<<<< HEAD
+
     assert _parse_ip("4294967296") is None
 
 
@@ -127,6 +120,3 @@ def test_pasre_ip_border():
     """Проверяет границу диапазона."""
     assert _parse_ip("4294967295") == \
         ipaddress.IPv4Address("255.255.255.255")
-=======
-    assert _parse_ip("4294967296") is None
->>>>>>> 66120dde8da99cf025e998deb4f786b19dbe46c7

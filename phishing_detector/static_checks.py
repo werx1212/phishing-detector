@@ -59,14 +59,9 @@ def extract_host(url) -> str:
         host = urlsplit(url).hostname
 
     except ValueError:
-<<<<<<< HEAD
         raise InvalidURLError("Разбор ссылки не удался") 
-=======
-            raise InvalidURLError("Разбор ссылки не удался") 
->>>>>>> 66120dde8da99cf025e998deb4f786b19dbe46c7
 
-    if urlsplit(url).scheme not in ("http", "https"):
-            
+    if urlsplit(url).scheme not in ("http", "https"):     
         raise InvalidURLError("Схема не https или http")
         
     if host is None:
@@ -84,49 +79,26 @@ def _parse_ip(host):
     
     Returns:
         IPv4Address | IPv6Address | None: IPv4Address, IPv6Address или None.
-<<<<<<< HEAD
     """
     try:
-        ip = ipaddress.ip_address(host)
-        return ip
+        ipp = ipaddress.ip_address(host)
+        return ipp
     
     except ValueError:
         pass
-=======
-       
-    Raises:
-        InvalidURLError: введённая строка не является корректной ссылкой.
-    """
-    try:
-        ipaddress.ip_address(host)
-        return ipaddress.ip_address(host)
-    
-    except ValueError:
-         pass
->>>>>>> 66120dde8da99cf025e998deb4f786b19dbe46c7
 
     try:
         if host.startswith("0x"):
             ip = int(host, 16)
         else:
-<<<<<<< HEAD
             ip = int(host) 
 
-=======
-            ip = int(host)
-        
->>>>>>> 66120dde8da99cf025e998deb4f786b19dbe46c7
     except ValueError:
         return None
 
     try:
-<<<<<<< HEAD
         ipv4 = ipaddress.IPv4Address(ip)
         return ipv4
-=======
-        ipaddress.IPv4Address(ip)
-        return ipaddress.IPv4Address(ip)
->>>>>>> 66120dde8da99cf025e998deb4f786b19dbe46c7
     
     except ValueError:
         return None
