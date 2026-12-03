@@ -15,7 +15,7 @@ import requests
 
 from phishing_detector.exceptions import NetworkCheckError
 from phishing_detector.models import CheckResult
-#from phishing_detector.static_checks import extract_host
+from phishing_detector.static_checks import extract_host
 
 #: Возраст домена в днях, младше которого домен считается очень молодым.
 YOUNG_DOMAIN_DAYS = 180
@@ -108,3 +108,109 @@ def _default_whois(domain):
         return whois.whois(domain)
     except Exception as exc:
         raise NetworkCheckError(f"WHOIS-сервер не ответил ({exc})") from exc
+
+
+def check_whois(url, whois_func=None, now=None):
+    """Оценивает возраст домена по данным WHOIS.
+
+    Молодые домены часто используются для фишинга: домен младше
+    ``YOUNG_DOMAIN_DAYS`` дней даёт силу признака 1.0, младше
+    ``NEW_DOMAIN_DAYS`` дней даёт 0.5, более старый даёт 0.0.
+
+    Args:
+        url (str): Проверяемая ссылка.
+        whois_func (callable, optional): Функция запроса WHOIS, принимает
+            домен и возвращает ответ с полями ``creation_date`` и
+            ``registrar``. По умолчанию ``_default_whois``; в тестах
+            подменяется, чтобы не ходить в сеть.
+        now (datetime, optional): Текущий момент с часовым поясом.
+            По умолчанию текущее время в UTC; в тестах задаётся вручную.
+
+    Returns:
+        CheckResult: Результат с ключом ``"whois"``, силой признака
+        и пояснением с датой регистрации, возрастом и регистратором.
+
+    Raises:
+        NetworkCheckError: WHOIS не ответил или не сообщил
+            дату регистрации домена.
+    """
+    host = extract_host(url)
+    domain = registered_domain(host)
+    whois_func = whois_func or _default_whois
+    now = now or datetime.now(timezone.utc)
+    record = whois_func(domain)
+    created = _first_date(getattr(record, "creation_date", None))
+    if created is None:
+        raise NetworkCheckError(f"WHOIS не сообщает дату регистрации домена {domain}")
+    age_days = (now - created).days
+    registrar = getattr(record, "registrar", None) or "неизвестен"
+    details = (f"Домен {domain} зарегистрирован {created:%d.%m.%Y} "
+                 f"({age_days} дн. назад), регистратор: {registrar}")
+    if age_days < YOUNG_DOMAIN_DAYS:
+        severity = 1.0
+    elif age_days < NEW_DOMAIN_DAYS:
+        severity = 0.5
+    else:
+        severity = 0.0
+    return CheckResult("whois", "Возраст домена (WHOIS)", severity > 0,
+                        severity, details)
+
+
+def fetch_certificate(host, port=443, timeout=5.0):
+    """Подключается к сайту по TLS и получает его SSL-сертификат.
+
+    Ошибка проверки сертификата пробрасывается как есть, без обёртки:
+    это сам по себе признак фишинга, и вызывающий код обрабатывает
+    его отдельно. Остальные сетевые ошибки превращаются в
+    ``NetworkCheckError``.
+
+    Args:
+        host (str): Имя хоста сайта.
+        port (int, optional): Порт HTTPS. По умолчанию 443.
+        timeout (float, optional): Таймаут подключения в секундах.
+            По умолчанию 5.0.
+
+    Returns:
+        dict: Сертификат в формате ``ssl.SSLSocket.getpeercert()``
+        с полями ``issuer``, ``notBefore``, ``notAfter`` и другими.
+
+    Raises:
+        ssl.SSLCertVerificationError: Сертификат не прошёл проверку
+            (просрочен, самоподписан, выдан на другой домен).
+        NetworkCheckError: Не удалось подключиться или установить
+            TLS-соединение.
+    """
+    context = ssl.create_default_context()
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            with context.wrap_socket(sock, server_hostname=host) as tls:
+                return tls.getpeercert()
+    except ssl.SSLCertVerificationError:
+        raise
+    except (OSError, ssl.SSLError) as exc:
+        reason = getattr(exc, "strerror", None) or type(exc).__name__
+        raise NetworkCheckError(f"не удалось подключиться к {host}:{port} по HTTPS ({reason})") from exc
+
+
+def _issuer_name(cert):
+    """Извлекает название организации-эмитента из сертификата.
+
+    Поле ``issuer`` сертификата — кортеж RDN, каждый из которых состоит
+    из пар ``(имя_атрибута, значение)``, например
+    ``((("countryName", "US"),), (("organizationName", "Let's Encrypt"),))``.
+    Функция собирает все пары в словарь и выбирает название эмитента.
+    Если атрибут встречается несколько раз, берётся последнее значение.
+
+    Args:
+        cert (dict): Сертификат из :func:`fetch_certificate`
+            (формат :meth:`ssl.SSLSocket.getpeercert`).
+
+    Returns:
+        str: ``organizationName`` эмитента; если его нет или он пустой —
+        ``commonName``; если нет и его — строка ``"?"``.
+    """
+    fields = {}
+    for rdn in cert.get("issuer", ()):
+        for name, value in rdn:
+            fields[name] = value
+    return fields.get("organizationName") or fields.get("commonName", "?")
