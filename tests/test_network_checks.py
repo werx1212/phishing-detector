@@ -15,6 +15,7 @@ from datetime import datetime, timezone, timedelta
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+import requests
 
 from phishing_detector.exceptions import InvalidURLError, NetworkCheckError
 from phishing_detector.network_checks import (
@@ -22,6 +23,7 @@ from phishing_detector.network_checks import (
     _first_date,
     check_ssl_certificate,
     check_whois,
+    describe_request_error,
     registered_domain,
     _issuer_name
 )
@@ -466,3 +468,73 @@ def test_ssl_default_cert_func_invalid_certificate():
         result = check_ssl_certificate("https://example.com", now=SSL_NOW)
     assert result.severity == 1.0
     assert "expired" in result.details
+
+
+def http_error(status_code):
+    """Создаёт ``requests.HTTPError`` с ответом сервера.
+
+    Args:
+        status_code (int): Код ответа сервера.
+
+    Returns:
+        requests.HTTPError: Ошибка с поддельным ``response``.
+    """
+    response = requests.Response()
+    response.status_code = status_code
+    return requests.HTTPError(response=response)
+
+
+@pytest.mark.parametrize("exc, expected", [
+    (requests.Timeout(), "истёк тайм-аут ожидания ответа"),
+    (requests.ReadTimeout(), "истёк тайм-аут ожидания ответа"),
+    (requests.ConnectTimeout(), "истёк тайм-аут ожидания ответа"),
+    (requests.exceptions.SSLError(), "ошибка защищённого соединения"),
+    (requests.ConnectionError(), "не удалось соединиться с сервером"),
+    (http_error(404), "сервер вернул код 404"),
+    (http_error(500), "сервер вернул код 500"),
+])
+def test_describe_request_error(exc, expected):
+    """Проверяет перевод ошибок ``requests`` на русский язык.
+
+    Args:
+        exc (requests.RequestException): Ошибка библиотеки ``requests``.
+        expected (str): Ожидаемое описание.
+    """
+    assert describe_request_error(exc) == expected
+
+
+def test_describe_request_error_order_ssl_before_connection():
+    """``SSLError`` — подкласс ``ConnectionError``, но описывается как ошибка TLS.
+
+    Проверяет, что проверка ``SSLError`` стоит раньше ``ConnectionError``.
+    """
+    exc = requests.exceptions.SSLError()
+    assert isinstance(exc, requests.ConnectionError)
+    assert describe_request_error(exc) == "ошибка защищённого соединения"
+
+
+def test_describe_request_error_order_timeout_before_connection():
+    """``ConnectTimeout`` — подкласс и ``Timeout``, и ``ConnectionError``.
+
+    Проверяет, что тайм-аут распознаётся раньше ошибки соединения.
+    """
+    exc = requests.ConnectTimeout()
+    assert isinstance(exc, requests.ConnectionError)
+    assert describe_request_error(exc) == "истёк тайм-аут ожидания ответа"
+
+
+@pytest.mark.parametrize("exc, expected", [
+    (requests.HTTPError(), "HTTPError"),
+    (requests.TooManyRedirects(), "TooManyRedirects"),
+    (requests.RequestException(), "RequestException"),
+])
+def test_describe_request_error_fallback(exc, expected):
+    """Остальные ошибки описываются именем класса.
+
+    ``HTTPError`` без ответа сервера тоже попадает сюда.
+
+    Args:
+        exc (requests.RequestException): Ошибка без отдельного описания.
+        expected (str): Ожидаемое имя класса.
+    """
+    assert describe_request_error(exc) == expected
