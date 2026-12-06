@@ -8,6 +8,9 @@ from phishing_detector.static_checks import (
     normalize_url, 
     extract_host,
     _parse_ip, 
+    check_ip_address,
+    check_url_length,
+    check_hyphens_punycode,
 )
 from phishing_detector.exceptions import InvalidURLError
 
@@ -116,7 +119,101 @@ def test_parse_ip_negative():
     assert _parse_ip("-1") is None
 
 
-def test_pasre_ip_border():
+def test_parse_ip_border():
     """Проверяет границу диапазона."""
     assert _parse_ip("4294967295") == \
         ipaddress.IPv4Address("255.255.255.255")
+
+
+
+def test_check_ip_address_found():
+    """Проверяет обнаружение IP-адреса."""
+    res1 = check_ip_address("http://192.168.1.10")
+    assert res1.key == "ip_address"
+    assert res1.triggered is True
+    assert res1.severity == 1.0
+
+    res2 = check_ip_address("http://[2001:db8::1]")
+    assert res2.key == "ip_address"
+    assert res2.triggered is True
+    assert res2.severity == 1.0
+
+    res3 = check_ip_address("http://3232235777")
+    assert res3.key == "ip_address"
+    assert res3.triggered is True
+    assert res3.severity == 1.0
+
+    res4 = check_ip_address("http://0xC0A80101")
+    assert res4.key == "ip_address"
+    assert res4.triggered is True
+    assert res4.severity == 1.0
+
+
+def test_check_ip_address_ip_in_path():
+    """Проверяет, что функция не находит IP-адрес в хосте, 
+    так как он есть только в пути.
+    """
+    res = check_ip_address("https://example.com/192.168.1.1")
+    assert res.key == "ip_address"
+    assert res.triggered is False
+    assert res.severity == 0.0
+
+
+def test_check_ip_address_not_found():
+    """Проверяет, что IP-адрес отсутствует в хосте."""
+    res = check_ip_address("https://ya.ru")
+    assert res.key == "ip_address"
+    assert res.triggered is False
+    assert res.severity == 0.0
+
+
+
+def test_check_url_length_more_than_100():
+    """Проверяет, что длина ссылки > 100."""
+    res = check_url_length("http://example.com/oioioi6752dynasty\
+    privethelloworldourprojectthebestlllallallallallallallallallallalll")
+    assert res.key == "url_length"
+    assert res.triggered is True
+    assert res.severity == 1.0
+
+
+def test_check_url_length_more_than_75():
+    """Проверяет, что длина ссылки > 75."""
+    res = check_url_length("https://google.com/" + 60 * "a")
+    assert res.key == "url_length"
+    assert res.triggered is True
+    assert res.severity == 0.5
+
+
+def test_check_url_length_less_than_75():
+    """Проверяет, что длина ссылки <= 75."""
+    res = check_url_length("http://example.com")
+    assert res.key == "url_length"
+    assert res.triggered is False
+    assert res.severity == 0.0
+
+
+
+def test_too_many_hyphens():
+    """Проверяет, что дефисов слишком много."""
+    res = check_hyphens_punycode("http://secure-login-bank-verify.com")
+    assert res.key == "hyphens"
+    assert res.triggered is True
+    assert res.severity == 0.7
+
+
+def test_check_is_punycode():
+    """Проверяет наличие punycode в домене."""
+    res = check_hyphens_punycode("http://xn--pple-43d.com")
+    assert res.key == "hyphens"
+    assert res.triggered is True
+    assert res.severity == 1.0
+
+def test_no_punycode_or_many_hyphens():
+    """Проверяет отсутствие punycode и
+    большого количества дефисов.
+    """
+    res = check_hyphens_punycode("http://my-site.ru")
+    assert res.key == "hyphens"
+    assert res.triggered is False
+    assert res.severity == 0.0
