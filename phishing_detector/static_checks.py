@@ -7,6 +7,9 @@ from urllib.parse import urlsplit
 from phishing_detector.exceptions import InvalidURLError
 from phishing_detector.models import CheckResult
 
+suspicious_length = 75
+dangerous_length = 100 
+max_hyphens = 3
 
 def normalize_url(raw_url):
 
@@ -121,7 +124,7 @@ def check_ip_address(url):
             title = "IP-адрес вместо домена",
             triggered = False,
             severity = 0.0,
-            details = "Используется доменное имя")
+            details = f"Используется доменное имя: {domain}")
     
     else:
 
@@ -130,7 +133,7 @@ def check_ip_address(url):
             title = "IP-адрес вместо домена",
             triggered = True,
             severity = 1.0,
-            details = "Вместо домена указан IP-адрес")
+            details = f"Вместо домена указан IP-адрес: {domain}")
 
 
 def check_url_length(url):
@@ -143,7 +146,8 @@ def check_url_length(url):
         объект - CheckResult, ключ - url_length.
     """
     length = len(url)
-    if length > 100:
+
+    if length > dangerous_length:
         return CheckResult(
             key = "url_length",
             title = "Длина ссылки",
@@ -151,7 +155,7 @@ def check_url_length(url):
             severity = 1.0,
             details = f"Длина: {length}, норма до 75")
     
-    elif length > 75:
+    elif length > suspicious_length:
         return CheckResult(
             key = "url_length",
             title = "Длина ссылки",
@@ -177,6 +181,7 @@ def check_hyphens_punycode(url):
     Returns:
         объект - CheckResult, ключ - hyphens.
     """
+    found = []
     host = extract_host(url)
     m = host.split(".")
     h_count = 0
@@ -184,12 +189,14 @@ def check_hyphens_punycode(url):
 
     for el in m:
         if el.startswith("xn--"):
+            found.append(f"Обнаружена метка punycode: {el}")
             el = el[4:]
             severity = 1.0
 
         h_count += el.count("-")
 
-    if h_count >= 3:
+    if h_count >= max_hyphens:
+        found.append(f"Обнаружено большое количество дефисов: {h_count}")
         severity = max(severity, 0.7)
 
     if severity > 0.0:        
@@ -198,7 +205,7 @@ def check_hyphens_punycode(url):
             title = "Дефисы и punycode",
             triggered = True,
             severity = severity,
-            details = "Обнаружена метка punycode или много дефисов")
+            details = "".join(found))
     
     else:
         return CheckResult(
