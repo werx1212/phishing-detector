@@ -11,6 +11,7 @@ from phishing_detector.static_checks import (
     check_ip_address,
     check_url_length,
     check_hyphens_punycode,
+    check_https,
 )
 from phishing_detector.exceptions import InvalidURLError
 
@@ -208,6 +209,7 @@ def test_check_is_punycode():
     assert res.triggered is True
     assert res.severity == 1.0
 
+
 def test_no_punycode_or_many_hyphens():
     """Проверяет отсутствие punycode и
     большого количества дефисов.
@@ -216,3 +218,26 @@ def test_no_punycode_or_many_hyphens():
     assert res.key == "hyphens"
     assert res.triggered is False
     assert res.severity == 0.0
+
+
+
+def test_check_https_is_here():
+    """Проверяет наличие https в схеме."""
+    res = check_https("https://example.com")
+    assert res.key == "no_https"
+    assert res.triggered is False
+    assert res.severity == 0.0
+
+
+def test_check_https_is_not_here():
+    """Проверяет отсутствие https в схеме."""
+    res = check_https("http://example.com")
+    assert res.key == "no_https"
+    assert res.triggered is True
+    assert res.severity == 1.0
+
+
+def test_check_invalid_scheme():
+    """Проверяет недопустимые схемы."""
+    with pytest.raises(InvalidURLError):
+        check_https("ftp://example.com")

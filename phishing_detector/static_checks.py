@@ -118,7 +118,6 @@ def check_ip_address(url):
     domain = _parse_ip(host)
 
     if domain is None:
-
         return CheckResult(
             key = "ip_address",
             title = "IP-адрес вместо домена",
@@ -127,7 +126,6 @@ def check_ip_address(url):
             details = f"Используется доменное имя: {domain}")
     
     else:
-
         return CheckResult(
             key = "ip_address",
             title = "IP-адрес вместо домена",
@@ -214,3 +212,32 @@ def check_hyphens_punycode(url):
             triggered = False,
             severity = severity,
             details = "Ничего подозрительного не обнаружено")
+
+
+def check_https(url):
+    """Предварительно проверяет, написано ли "https://".
+                    
+    Args: 
+        url (str): ссылка, введённая пользователем.
+                    
+    Returns:
+        объект - CheckResult, ключ - no_https.
+    """ 
+    extract_host(url)
+    scheme = urlsplit(url).scheme
+
+    if scheme != "https":
+        return CheckResult(
+            key = "no_https",
+            title = "Проверка https",
+            triggered = True,
+            severity = 1.0,
+            details = f"По виду ссылки: {scheme}")
+    
+    else:
+        return CheckResult(
+            key = "no_https",
+            title = "Проверка https",
+            triggered = False,
+            severity = 0.0,
+            details = f"По виду ссылки: {scheme}")
