@@ -7,18 +7,23 @@
 Владелец: Участник 2.
 """
 
+import socket
+import ssl
 import sys
 import types
 from datetime import datetime, timezone, timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+import requests
 
-from phishing_detector.exceptions import NetworkCheckError
+from phishing_detector.exceptions import InvalidURLError, NetworkCheckError
 from phishing_detector.network_checks import (
     _default_whois,
     _first_date,
+    check_ssl_certificate,
     check_whois,
+    describe_request_error,
     registered_domain,
     _issuer_name
 )
@@ -245,3 +250,291 @@ def test_issuer_name_from_make_cert():
     """Имя эмитента читается из сертификата хелпера ``make_cert``."""
     cert = make_cert("Sectigo", "Jan  1 00:00:00 2020 GMT")
     assert _issuer_name(cert) == "Sectigo"
+
+
+SSL_NOW = datetime(2026, 10, 20, tzinfo=timezone.utc)
+
+
+def cert_error(message):
+    """Создаёт поддельную функцию сертификата, которая бросает ошибку проверки.
+
+    Args:
+        message (str): Текст ``verify_message`` ошибки.
+
+    Returns:
+        callable: Функция ``host -> сертификат``, всегда бросающая
+        ``ssl.SSLCertVerificationError``.
+    """
+    def cert_func(host):
+        error = ssl.SSLCertVerificationError("bad")
+        error.verify_message = message
+        raise error
+    return cert_func
+
+
+def test_ssl_old_paid_certificate_is_ok():
+    """Старый сертификат платного эмитента не вызывает подозрений."""
+    cert = make_cert("DigiCert Inc", "Jan  1 00:00:00 2026 GMT")
+    result = check_ssl_certificate("https://example.com",
+                                   lambda host: cert, SSL_NOW)
+    assert result.key == "ssl"
+    assert result.title == "SSL-сертификат"
+    assert not result.triggered
+    assert result.severity == 0.0
+    assert "DigiCert" in result.details
+
+
+def test_ssl_fresh_free_certificate_is_suspicious():
+    """Свежий сертификат бесплатного эмитента даёт 0.6 + 0.3 = 0.9."""
+    cert = make_cert("Let's Encrypt", "Oct 15 00:00:00 2026 GMT")
+    result = check_ssl_certificate("https://example.com",
+                                   lambda host: cert, SSL_NOW)
+    assert result.triggered
+    assert result.severity == pytest.approx(0.9)
+    assert "сертификат выдан недавно" in result.details
+    assert "бесплатный эмитент" in result.details
+
+
+def test_ssl_fresh_paid_certificate():
+    """Свежий сертификат платного эмитента даёт только 0.6."""
+    cert = make_cert("DigiCert Inc", "Oct 10 00:00:00 2026 GMT")
+    result = check_ssl_certificate("https://example.com",
+                                   lambda host: cert, SSL_NOW)
+    assert result.triggered
+    assert result.severity == pytest.approx(0.6)
+    assert "бесплатный" not in result.details
+
+
+@pytest.mark.parametrize("issuer", ["ZeroSSL", "LET'S ENCRYPT", "cPanel, Inc.",
+                                    "Buypass AS"])
+def test_ssl_old_free_certificate(issuer):
+    """Старый сертификат бесплатного эмитента даёт 0.3.
+
+    Название эмитента сравнивается без учёта регистра.
+
+    Args:
+        issuer (str): Название бесплатного эмитента.
+    """
+    cert = make_cert(issuer, "Jan  1 00:00:00 2026 GMT")
+    result = check_ssl_certificate("https://example.com",
+                                   lambda host: cert, SSL_NOW)
+    assert result.triggered
+    assert result.severity == pytest.approx(0.3)
+
+
+@pytest.mark.parametrize("not_before, fresh", [
+    ("Sep 20 00:00:00 2026 GMT", False),  # ровно 30 дней — уже не свежий
+    ("Sep 21 00:00:00 2026 GMT", True),   # 29 дней — свежий
+])
+def test_ssl_fresh_boundary(not_before, fresh):
+    """Сертификат считается свежим, только если ему меньше 30 дней.
+
+    Args:
+        not_before (str): Дата выдачи в формате ``getpeercert``.
+        fresh (bool): Ожидается ли срабатывание признака.
+    """
+    cert = make_cert("DigiCert Inc", not_before)
+    result = check_ssl_certificate("https://example.com",
+                                   lambda host: cert, SSL_NOW)
+    assert result.triggered is fresh
+
+
+def test_ssl_details_contain_date_and_age():
+    """В пояснении есть эмитент, дата выдачи и возраст в днях."""
+    cert = make_cert("DigiCert Inc", "Oct 10 00:00:00 2026 GMT")
+    result = check_ssl_certificate("https://example.com",
+                                   lambda host: cert, SSL_NOW)
+    assert "DigiCert Inc" in result.details
+    assert "10.10.2026" in result.details
+    assert "10 дн. назад" in result.details
+
+
+def test_ssl_passes_host_to_cert_func():
+    """В функцию сертификата уходит только хост: без порта, пути и в нижнем регистре."""
+    asked = []
+
+    def cert_func(host):
+        asked.append(host)
+        return make_cert("DigiCert Inc", "Jan  1 00:00:00 2026 GMT")
+
+    check_ssl_certificate("https://Login.Example.com:8443/a?b=1",
+                          cert_func, SSL_NOW)
+    assert asked == ["login.example.com"]
+
+
+def test_ssl_http_link_still_checks_certificate():
+    """Для ссылки ``http://`` сертификат всё равно запрашивается у хоста."""
+    cert = make_cert("DigiCert Inc", "Jan  1 00:00:00 2026 GMT")
+    result = check_ssl_certificate("http://example.com",
+                                   lambda host: cert, SSL_NOW)
+    assert not result.triggered
+
+
+@pytest.mark.parametrize("message", ["self-signed certificate",
+                                     "certificate has expired",
+                                     "Hostname mismatch"])
+def test_ssl_invalid_certificate(message):
+    """Недействительный сертификат (самоподписан, просрочен, чужой домен) даёт 1.0.
+
+    Args:
+        message (str): Причина из ``verify_message``.
+    """
+    result = check_ssl_certificate("https://example.com",
+                                   cert_error(message), SSL_NOW)
+    assert result.triggered
+    assert result.severity == 1.0
+    assert result.details == f"Сертификат недействителен: {message}"
+
+
+def test_ssl_unreachable_raises():
+    """Ошибка подключения не глотается, а пробрасывается в анализатор."""
+    def unreachable(host):
+        raise NetworkCheckError("нет HTTPS")
+
+    with pytest.raises(NetworkCheckError, match="нет HTTPS"):
+        check_ssl_certificate("https://example.com", unreachable, SSL_NOW)
+
+
+@pytest.mark.parametrize("cert", [
+    {"issuer": ()},
+    make_cert("DigiCert Inc", "вчера"),
+])
+def test_ssl_bad_date_raises(cert):
+    """Без даты выдачи или с кривой датой бросается ``NetworkCheckError``.
+
+    Args:
+        cert (dict): Сертификат без ``notBefore`` или с неверной датой.
+    """
+    with pytest.raises(NetworkCheckError, match="даты выдачи"):
+        check_ssl_certificate("https://example.com",
+                              lambda host: cert, SSL_NOW)
+
+
+def test_ssl_invalid_url_raises():
+    """Ссылка с неподдерживаемой схемой даёт ``InvalidURLError``."""
+    with pytest.raises(InvalidURLError):
+        check_ssl_certificate("ftp://example.com", lambda host: {}, SSL_NOW)
+
+
+def test_ssl_default_now_is_used():
+    """Без ``now`` берётся текущее время: сертификат 2000 года не свежий."""
+    cert = make_cert("DigiCert Inc", "Jan  1 00:00:00 2000 GMT")
+    result = check_ssl_certificate("https://example.com", lambda host: cert)
+    assert not result.triggered
+
+
+def test_ssl_default_cert_func_timeout():
+    """Без ``cert_func`` используется ``fetch_certificate``; тайм-аут даёт ошибку.
+
+    ``socket.create_connection`` подменяется, в сеть тест не ходит.
+    """
+    with patch("socket.create_connection",
+               side_effect=socket.timeout("timed out")):
+        with pytest.raises(NetworkCheckError, match="example.com:443"):
+            check_ssl_certificate("https://example.com", now=SSL_NOW)
+
+
+def test_ssl_default_cert_func_connection_refused():
+    """Отказ в соединении превращается в ``NetworkCheckError``."""
+    with patch("socket.create_connection",
+               side_effect=ConnectionRefusedError(111, "refused")):
+        with pytest.raises(NetworkCheckError, match="refused"):
+            check_ssl_certificate("https://example.com", now=SSL_NOW)
+
+
+def test_ssl_default_cert_func_success():
+    """``fetch_certificate`` отдаёт сертификат из TLS-сокета (всё подменено)."""
+    cert = make_cert("DigiCert Inc", "Jan  1 00:00:00 2026 GMT")
+    tls = MagicMock()
+    tls.__enter__.return_value.getpeercert.return_value = cert
+    context = Mock()
+    context.wrap_socket.return_value = tls
+    with patch("socket.create_connection", MagicMock()), \
+            patch("ssl.create_default_context", return_value=context):
+        result = check_ssl_certificate("https://example.com", now=SSL_NOW)
+    assert not result.triggered
+    assert context.wrap_socket.call_args.kwargs["server_hostname"] == \
+        "example.com"
+
+
+def test_ssl_default_cert_func_invalid_certificate():
+    """Ошибка проверки сертификата из ``fetch_certificate`` даёт 1.0."""
+    error = ssl.SSLCertVerificationError("bad")
+    error.verify_message = "certificate has expired"
+    context = Mock()
+    context.wrap_socket.side_effect = error
+    with patch("socket.create_connection", MagicMock()), \
+            patch("ssl.create_default_context", return_value=context):
+        result = check_ssl_certificate("https://example.com", now=SSL_NOW)
+    assert result.severity == 1.0
+    assert "expired" in result.details
+
+
+def http_error(status_code):
+    """Создаёт ``requests.HTTPError`` с ответом сервера.
+
+    Args:
+        status_code (int): Код ответа сервера.
+
+    Returns:
+        requests.HTTPError: Ошибка с поддельным ``response``.
+    """
+    response = requests.Response()
+    response.status_code = status_code
+    return requests.HTTPError(response=response)
+
+
+@pytest.mark.parametrize("exc, expected", [
+    (requests.Timeout(), "истёк тайм-аут ожидания ответа"),
+    (requests.ReadTimeout(), "истёк тайм-аут ожидания ответа"),
+    (requests.ConnectTimeout(), "истёк тайм-аут ожидания ответа"),
+    (requests.exceptions.SSLError(), "ошибка защищённого соединения"),
+    (requests.ConnectionError(), "не удалось соединиться с сервером"),
+    (http_error(404), "сервер вернул код 404"),
+    (http_error(500), "сервер вернул код 500"),
+])
+def test_describe_request_error(exc, expected):
+    """Проверяет перевод ошибок ``requests`` на русский язык.
+
+    Args:
+        exc (requests.RequestException): Ошибка библиотеки ``requests``.
+        expected (str): Ожидаемое описание.
+    """
+    assert describe_request_error(exc) == expected
+
+
+def test_describe_request_error_order_ssl_before_connection():
+    """``SSLError`` — подкласс ``ConnectionError``, но описывается как ошибка TLS.
+
+    Проверяет, что проверка ``SSLError`` стоит раньше ``ConnectionError``.
+    """
+    exc = requests.exceptions.SSLError()
+    assert isinstance(exc, requests.ConnectionError)
+    assert describe_request_error(exc) == "ошибка защищённого соединения"
+
+
+def test_describe_request_error_order_timeout_before_connection():
+    """``ConnectTimeout`` — подкласс и ``Timeout``, и ``ConnectionError``.
+
+    Проверяет, что тайм-аут распознаётся раньше ошибки соединения.
+    """
+    exc = requests.ConnectTimeout()
+    assert isinstance(exc, requests.ConnectionError)
+    assert describe_request_error(exc) == "истёк тайм-аут ожидания ответа"
+
+
+@pytest.mark.parametrize("exc, expected", [
+    (requests.HTTPError(), "HTTPError"),
+    (requests.TooManyRedirects(), "TooManyRedirects"),
+    (requests.RequestException(), "RequestException"),
+])
+def test_describe_request_error_fallback(exc, expected):
+    """Остальные ошибки описываются именем класса.
+
+    ``HTTPError`` без ответа сервера тоже попадает сюда.
+
+    Args:
+        exc (requests.RequestException): Ошибка без отдельного описания.
+        expected (str): Ожидаемое имя класса.
+    """
+    assert describe_request_error(exc) == expected

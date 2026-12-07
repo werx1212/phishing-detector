@@ -214,3 +214,69 @@ def _issuer_name(cert):
         for name, value in rdn:
             fields[name] = value
     return fields.get("organizationName") or fields.get("commonName", "?")
+
+def check_ssl_certificate(url, cert_func=None, now=None):
+    """Проверяет эмитента и дату выдачи SSL-сертификата сайта.
+
+    Args:
+        url (str): Ссылка со схемой.
+        cert_func (callable, optional): Функция ``host -> сертификат``;
+            по умолчанию :func:`fetch_certificate`.
+        now (datetime, optional): Текущее время (для тестов).
+
+    Returns:
+        CheckResult: Результат критерия ``ssl``. Недействительный
+        сертификат даёт силу 1.0; сертификат младше 30 дней — 0.6;
+        бесплатный эмитент добавляет 0.3.
+
+    Raises:
+        NetworkCheckError: Если сервер недоступен по HTTPS.
+    """
+    host = extract_host(url)
+    cert_func = cert_func or fetch_certificate
+    now = now or datetime.now(timezone.utc)
+    try:
+        cert = cert_func(host)
+    except ssl.SSLCertVerificationError as exc:
+        return CheckResult("ssl", "SSL-сертификат", True, 1.0,
+                           f"Сертификат недействителен: {exc.verify_message}")
+    issuer = _issuer_name(cert)
+    try:
+        issued_ts = ssl.cert_time_to_seconds(cert["notBefore"])
+    except (KeyError, ValueError) as exc:
+        raise NetworkCheckError("В сертификате нет даты выдачи") from exc
+    issued = datetime.fromtimestamp(issued_ts, timezone.utc)
+    age_days = (now - issued).days
+    severity = 0.0
+    notes = []
+    if age_days < FRESH_CERT_DAYS:
+        severity += 0.6
+        notes.append("сертификат выдан недавно")
+    if any(name in issuer.lower() for name in FREE_ISSUERS):
+        severity += 0.3
+        notes.append("бесплатный эмитент")
+    details = (f"Эмитент: {issuer}, выдан {issued:%d.%m.%Y} "
+               f"({age_days} дн. назад)")
+    if notes:
+        details += " — " + ", ".join(notes)
+    return CheckResult("ssl", "SSL-сертификат", severity > 0,
+                       min(severity, 1.0), details)
+
+def describe_request_error(exc):
+    """Переводит ошибку библиотеки ``requests`` в понятный текст.
+
+    Args:
+        exc (requests.RequestException): Возникшая ошибка.
+
+    Returns:
+        str: Короткое описание причины на русском языке.
+    """
+    if isinstance(exc, requests.Timeout):
+        return "истёк тайм-аут ожидания ответа"
+    if isinstance(exc, requests.exceptions.SSLError):
+        return "ошибка защищённого соединения"
+    if isinstance(exc, requests.ConnectionError):
+        return "не удалось соединиться с сервером"
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f"сервер вернул код {exc.response.status_code}"
+    return type(exc).__name__
