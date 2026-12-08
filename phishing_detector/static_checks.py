@@ -7,9 +7,9 @@ from urllib.parse import urlsplit
 from phishing_detector.exceptions import InvalidURLError
 from phishing_detector.models import CheckResult
 
-suspicious_length = 75
-dangerous_length = 100 
-max_hyphens = 3
+SUSPICIOUS_LENGTH = 75
+DANGEROUS_LENGTH = 100 
+MAX_HYPHENS = 3
 
 def normalize_url(raw_url):
 
@@ -123,7 +123,7 @@ def check_ip_address(url):
             title = "IP-адрес вместо домена",
             triggered = False,
             severity = 0.0,
-            details = f"Используется доменное имя: {domain}")
+            details = f"Используется доменное имя: {host}")
     
     else:
         return CheckResult(
@@ -131,7 +131,7 @@ def check_ip_address(url):
             title = "IP-адрес вместо домена",
             triggered = True,
             severity = 1.0,
-            details = f"Вместо домена указан IP-адрес: {domain}")
+            details = f"Вместо домена указан IP-адрес: {host}")
 
 
 def check_url_length(url):
@@ -145,7 +145,7 @@ def check_url_length(url):
     """
     length = len(url)
 
-    if length > dangerous_length:
+    if length > DANGEROUS_LENGTH:
         return CheckResult(
             key = "url_length",
             title = "Длина ссылки",
@@ -153,7 +153,7 @@ def check_url_length(url):
             severity = 1.0,
             details = f"Длина: {length}, норма до 75")
     
-    elif length > suspicious_length:
+    elif length > SUSPICIOUS_LENGTH:
         return CheckResult(
             key = "url_length",
             title = "Длина ссылки",
@@ -193,7 +193,7 @@ def check_hyphens_punycode(url):
 
         h_count += el.count("-")
 
-    if h_count >= max_hyphens:
+    if h_count >= MAX_HYPHENS:
         found.append(f"Обнаружено большое количество дефисов: {h_count}")
         severity = max(severity, 0.7)
 
@@ -203,7 +203,7 @@ def check_hyphens_punycode(url):
             title = "Дефисы и punycode",
             triggered = True,
             severity = severity,
-            details = "".join(found))
+            details = ";".join(found))
     
     else:
         return CheckResult(
@@ -232,7 +232,7 @@ def check_https(url):
             title = "Проверка https",
             triggered = True,
             severity = 1.0,
-            details = f"По виду ссылки: {scheme}")
+            details = f"По виду ссылки: используется {scheme}, а не https")
     
     else:
         return CheckResult(
@@ -240,4 +240,4 @@ def check_https(url):
             title = "Проверка https",
             triggered = False,
             severity = 0.0,
-            details = f"По виду ссылки: {scheme}")
+            details = f"По виду ссылки: используется {scheme}")
