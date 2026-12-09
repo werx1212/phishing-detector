@@ -10,6 +10,18 @@ from phishing_detector.models import CheckResult
 SUSPICIOUS_LENGTH = 75
 DANGEROUS_LENGTH = 100 
 MAX_HYPHENS = 3
+HOMOGLYPHS = {
+    "0": "o",
+    "1": "l",
+    "3": "e",
+    "4": "a",
+    "5": "s",
+    "7": "t",
+    "8": "b",
+    "@": "a",
+    "$": "s",
+    "rn": "m"
+}
 
 def normalize_url(raw_url):
 
@@ -241,3 +253,25 @@ def check_https(url):
             triggered = False,
             severity = 0.0,
             details = f"По виду ссылки: используется {scheme}")
+
+
+def replace_homoglyphs(text) -> str:
+    """Каждый символ строки заменяет по словарю HOMOGLYPHS
+                        
+    Args: 
+        text(str): строка, в которой нужно заменить символы-гомоглифы.
+                        
+    Returns:
+        str: строка с заменёнными символами.
+    """ 
+    new_text = ""
+
+    for symbol in text:
+        if symbol in HOMOGLYPHS:
+
+                new_text += HOMOGLYPHS[symbol]
+
+        else:
+            new_text += symbol
+
+    return new_text

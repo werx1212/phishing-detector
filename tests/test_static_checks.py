@@ -12,6 +12,7 @@ from phishing_detector.static_checks import (
     check_url_length,
     check_hyphens_punycode,
     check_https,
+    replace_homoglyphs,
 )
 from phishing_detector.exceptions import InvalidURLError
 
@@ -241,3 +242,19 @@ def test_check_invalid_scheme():
     """Проверяет недопустимые схемы."""
     with pytest.raises(InvalidURLError):
         check_https("ftp://example.com")
+
+
+
+def test_replace_homoglyphs_without_changing():
+    """Проверяет, что строка после функции остается неизменной."""
+    res = replace_homoglyphs("https://example.com")
+    assert res == "https://example.com"
+
+
+def test_replace_homoglyphs_without_changing():
+    """Проверяет, что в строке присутвуют гомоглифы."""
+    res = replace_homoglyphs("https://g00gle.com")
+    assert res == "https://google.com"
+
+    res = replace_homoglyphs("https://paypa1.com")
+    assert res == "https://paypal.com"
