@@ -2,11 +2,14 @@
 
 Владелец: Участник 1. ТЗ: ТЗ/Участник 1 — static_checks, scoring.md
 """
-
-from phishing_detector.exceptions import InvalidURLError
-from urllib.parse import urlsplit
-from phishing_detector.models import CheckResult
 import ipaddress
+from urllib.parse import urlsplit
+from phishing_detector.exceptions import InvalidURLError
+from phishing_detector.models import CheckResult
+
+SUSPICIOUS_LENGTH = 75
+DANGEROUS_LENGTH = 100 
+MAX_HYPHENS = 3
 
 def normalize_url(raw_url):
 
@@ -42,7 +45,6 @@ def normalize_url(raw_url):
         raise InvalidURLError("Некорректная ссылка")
 
 
-
 def extract_host(url) -> str:
     """Достаёт хост (домен или IP) из ссылки.
 
@@ -68,7 +70,6 @@ def extract_host(url) -> str:
             raise InvalidURLError("В ссылке не указан домен")
 
     return host.lower()
-
 
 
 def _parse_ip(host):
@@ -102,3 +103,141 @@ def _parse_ip(host):
     
     except ValueError:
         return None
+
+
+def check_ip_address(url):
+    """Проверяет наличие IP-адреса вместо домена.
+        
+    Args: 
+        url (str): ссылка, введённая пользователем.
+        
+    Returns:
+        объект - CheckResult, ключ - ip_address.
+    """
+    host = extract_host(url)
+    domain = _parse_ip(host)
+
+    if domain is None:
+        return CheckResult(
+            key = "ip_address",
+            title = "IP-адрес вместо домена",
+            triggered = False,
+            severity = 0.0,
+            details = f"Используется доменное имя: {host}")
+    
+    else:
+        return CheckResult(
+            key = "ip_address",
+            title = "IP-адрес вместо домена",
+            triggered = True,
+            severity = 1.0,
+            details = f"Вместо домена указан IP-адрес: {host}")
+
+
+def check_url_length(url):
+    """Проверяет длину ссылки.
+            
+    Args: 
+        url (str): ссылка, введённая пользователем.
+            
+    Returns:
+        объект - CheckResult, ключ - url_length.
+    """
+    length = len(url)
+
+    if length > DANGEROUS_LENGTH:
+        return CheckResult(
+            key = "url_length",
+            title = "Длина ссылки",
+            triggered = True,
+            severity = 1.0,
+            details = f"Длина: {length}, норма до 75")
+    
+    elif length > SUSPICIOUS_LENGTH:
+        return CheckResult(
+            key = "url_length",
+            title = "Длина ссылки",
+            triggered = True,
+            severity = 0.5,
+            details = f"Длина: {length}, норма до 75")
+    
+    else:
+        return CheckResult(
+            key = "url_length",
+            title = "Длина ссылки",
+            triggered = False,
+            severity = 0.0,
+            details = f"Длина: {length}, норма")
+
+
+def check_hyphens_punycode(url):
+    """Ищет в домене много дефисов и punycode.
+                
+    Args: 
+        url (str): ссылка, введённая пользователем.
+                
+    Returns:
+        объект - CheckResult, ключ - hyphens.
+    """
+    found = []
+    host = extract_host(url)
+    m = host.split(".")
+    h_count = 0
+    severity = 0.0
+
+    for el in m:
+        if el.startswith("xn--"):
+            found.append(f"Обнаружена метка punycode: {el}")
+            el = el[4:]
+            severity = 1.0
+
+        h_count += el.count("-")
+
+    if h_count >= MAX_HYPHENS:
+        found.append(f"Обнаружено большое количество дефисов: {h_count}")
+        severity = max(severity, 0.7)
+
+    if severity > 0.0:        
+        return CheckResult(
+            key = "hyphens",
+            title = "Дефисы и punycode",
+            triggered = True,
+            severity = severity,
+            details = ";".join(found))
+    
+    else:
+        return CheckResult(
+            key = "hyphens",
+            title = "Дефисы и punycode",
+            triggered = False,
+            severity = severity,
+            details = "Ничего подозрительного не обнаружено")
+
+
+def check_https(url):
+    """Предварительно проверяет, написано ли "https://".
+                    
+    Args: 
+        url (str): ссылка, введённая пользователем.
+                    
+    Returns:
+        объект - CheckResult, ключ - no_https.
+    """ 
+    extract_host(url)
+    scheme = urlsplit(url).scheme
+
+    if scheme != "https":
+        return CheckResult(
+            key = "no_https",
+            title = "Проверка https",
+            triggered = True,
+            severity = 1.0,
+            details = f"По виду ссылки: используется {scheme}, а не https")
+    
+    else:
+        return CheckResult(
+            key = "no_https",
+            title = "Проверка https",
+            triggered = False,
+            severity = 0.0,
+            details = f"По виду ссылки: используется {scheme}")
