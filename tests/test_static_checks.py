@@ -13,6 +13,7 @@ from phishing_detector.static_checks import (
     check_hyphens_punycode,
     check_https,
     replace_homoglyphs,
+    _mixed_scripts,
 )
 from phishing_detector.exceptions import InvalidURLError
 
@@ -258,3 +259,18 @@ def test_replace_homoglyphs_without_changing():
 
     res = replace_homoglyphs("https://paypa1.com")
     assert res == "https://paypal.com"
+
+
+
+def test_mixed_scripts():
+    """Проверяет, что в строке присутствуют 
+    латинские и нелатинские буквы.
+    """
+    assert _mixed_scripts("https://gооgle.com") is True
+
+
+def test_no_mixed_scripts():
+    """Проверяет, что в строке отсутствует 
+    совмещение латинских и нелатинских букв.
+    """
+    assert _mixed_scripts("https://google.com") is False

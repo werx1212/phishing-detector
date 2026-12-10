@@ -275,3 +275,31 @@ def replace_homoglyphs(text) -> str:
             new_text += symbol
 
     return new_text
+
+
+def _mixed_scripts(label) -> bool:
+    """Проверяет, есть ли в метке и латинские, и нелатинские буквы.
+                            
+    Args: 
+        label(str): строка, в которой идет проверка букв.
+                            
+    Returns:
+        bool: True или False.
+    """ 
+    letter_eng = "qwertyuiopasdfghjklzxcvbnmQWERTYUIOPASDFGHJKLZXCVBNM"
+    eng = False
+    no_eng = False
+
+    for symbol in label:
+
+        if symbol.isalpha():
+        
+            if symbol in letter_eng:
+                eng = True
+            else: 
+                no_eng = True
+
+    if eng and no_eng:
+        return True
+    else:
+        return False
