@@ -252,25 +252,28 @@ def test_replace_homoglyphs_without_changing():
     assert res == "https://example.com"
 
 
-def test_replace_homoglyphs_without_changing():
+def test_replace_homoglyphs_changes():
     """Проверяет, что в строке присутвуют гомоглифы."""
-    res = replace_homoglyphs("https://g00gle.com")
-    assert res == "https://google.com"
+    res = replace_homoglyphs("g00gle")
+    assert res == "google"
 
-    res = replace_homoglyphs("https://paypa1.com")
-    assert res == "https://paypal.com"
+    res = replace_homoglyphs("paypa1")
+    assert res == "paypal"
 
 
 
 def test_mixed_scripts():
     """Проверяет, что в строке присутствуют 
-    латинские и нелатинские буквы.
-    """
-    assert _mixed_scripts("https://gооgle.com") is True
+    латинские и нелатинские буквы."""
+    assert _mixed_scripts("gооgle") is True
 
 
 def test_no_mixed_scripts():
     """Проверяет, что в строке отсутствует 
-    совмещение латинских и нелатинских букв.
-    """
-    assert _mixed_scripts("https://google.com") is False
+    совмещение латинских и нелатинских букв."""
+    assert _mixed_scripts("google") is False
+
+
+def test_no_eng():
+    """Проверяет наличие в строке только нелатинских букв."""
+    assert _mixed_scripts("привет") is False

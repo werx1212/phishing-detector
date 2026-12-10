@@ -19,8 +19,7 @@ HOMOGLYPHS = {
     "7": "t",
     "8": "b",
     "@": "a",
-    "$": "s",
-    "rn": "m"
+    "$": "s"
 }
 
 def normalize_url(raw_url):
@@ -267,9 +266,9 @@ def replace_homoglyphs(text) -> str:
     new_text = ""
 
     for symbol in text:
-        if symbol in HOMOGLYPHS:
 
-                new_text += HOMOGLYPHS[symbol]
+        if symbol in HOMOGLYPHS:
+            new_text += HOMOGLYPHS[symbol]
 
         else:
             new_text += symbol
@@ -286,7 +285,6 @@ def _mixed_scripts(label) -> bool:
     Returns:
         bool: True или False.
     """ 
-    letter_eng = "qwertyuiopasdfghjklzxcvbnmQWERTYUIOPASDFGHJKLZXCVBNM"
     eng = False
     no_eng = False
 
@@ -294,12 +292,10 @@ def _mixed_scripts(label) -> bool:
 
         if symbol.isalpha():
         
-            if symbol in letter_eng:
+            if symbol.isascii():
                 eng = True
+                
             else: 
                 no_eng = True
 
-    if eng and no_eng:
-        return True
-    else:
-        return False
+    return eng and no_eng
