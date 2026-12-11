@@ -14,6 +14,7 @@ from phishing_detector.static_checks import (
     check_https,
     replace_homoglyphs,
     _mixed_scripts,
+    _decode_label,
 )
 from phishing_detector.exceptions import InvalidURLError
 
@@ -277,3 +278,20 @@ def test_no_mixed_scripts():
 def test_no_eng():
     """Проверяет наличие в строке только нелатинских букв."""
     assert _mixed_scripts("привет") is False
+
+
+
+def test_decode_label():
+    """Проверяет наличие в метке punycode и декодирует его."""
+    assert _decode_label("xn--pple-43d") == "аpple-43d"
+
+
+def test_decode_normal_label():
+    """Проверяет, что метка обычная и возвращает ее."""
+    assert _decode_label("google") == "google"
+
+
+def test_decode_label_with_unicodeerror():
+    """Проверяет, что при punycode произошла ошибка UnicodeError
+    и возвращает исходную метку."""
+    assert _decode_label("xn--!") == "xn--!"
