@@ -3,6 +3,7 @@
 Владелец: Участник 3.
 """
 from phishing_detector.blacklist import canonical_url
+from phishing_detector.blacklist import parse_feed
 from phishing_detector.exceptions import BlacklistError
 from pytest import raises
 
@@ -67,3 +68,32 @@ def test_canonical_url_ipv6():
     """Проверяет, что у IPv6-адреса сохраняются квадратные скобки."""
     result = canonical_url("http://[::1]:8080/")
     assert result == "http://[::1]:8080"
+
+
+def test_parse_feed_skip_comments():
+    """проверяет, что ссылки разбиваются по отделности,
+    пропускается пустая строка и комментарии и ссылки находяться"""
+    result = parse_feed("# comment\nhttps://evil.com/login\n"
+                        "\nhttp://bad-site.net/\n")
+    assert result == {"https://evil.com/login", "http://bad-site.net"}
+
+
+def test_parse_feed_duplicates():
+    """проверяем, что если в списке одна и та же ссылка записана по-разному,
+     в результате она будет одна."""
+    result = parse_feed("https://a.com\nhttps://A.com/\n")
+    assert result == {"https://a.com"}
+
+
+def test_parse_feed_bad_line():
+    """тест проверяет, что битая строка пропускается."""
+    result = parse_feed("http://:8080very_bad_ssilka/\nhttps://a.com\n")
+    assert result == {"https://a.com"}
+
+
+def test_parse_feed_no_links():
+    """Проверяет, что без ссылок получается пустое множество."""
+    result = parse_feed("# comment\n")
+    assert result == set()
+    result = parse_feed("")
+    assert result == set()

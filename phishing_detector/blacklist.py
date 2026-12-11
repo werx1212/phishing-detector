@@ -1,4 +1,3 @@
-
 """Проверка ссылки по открытым чёрным спискам фишинговых адресов.
 
 Владелец: Участник 3. ТЗ: ТЗ/Участник 3 — blacklist, analyzer.md
@@ -40,3 +39,26 @@ def canonical_url(url: str) -> str:
     if port is None or port == DEFAULT_PORTS.get(scheme):
         return urlunsplit((scheme, host, path, query, ""))
     return urlunsplit((scheme, host + ':' + str(port), path, query, ""))
+
+
+def parse_feed(text):
+    """Разбирает текст списка: одна ссылка на строку.
+
+    Пустые строки и строки-комментарии (начинаются с ``#``) пропускаются.
+
+    Args:
+        text (str): Содержимое файла списка.
+
+    Returns:
+        set[str]: Множество нормализованных ссылок.
+    """
+    urls = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        try:
+            urls.add(canonical_url(line))
+        except BlacklistError:
+            continue
+    return urls
