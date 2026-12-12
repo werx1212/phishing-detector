@@ -26,7 +26,8 @@ from phishing_detector.network_checks import (
     describe_request_error,
     registered_domain,
     _issuer_name,
-    describe_request_error
+    describe_request_error,
+    follow_redirects
 )
 
 
@@ -542,6 +543,14 @@ def test_describe_request_error_fallback(exc, expected):
 
 
 def http_error(status_code):
+    """Создаёт ``requests.HTTPError`` с ответом сервера.
+
+    Args:
+        status_code (int): Код ответа сервера.
+
+    Returns:
+        requests.HTTPError: Ошибка с поддельным ``response``.
+    """
     response = requests.Response()
     response.status_code = status_code
     return requests.HTTPError(response=response)
@@ -565,4 +574,130 @@ def http_error(status_code):
     (ValueError(), "ValueError"),
 ])
 def test_describe_request_error(exc, expected):
+    """Проверяет перевод ошибок ``requests`` в текст на русском.
+
+    Подклассы ``ConnectionError`` (``SSLError``, ``ConnectTimeout``)
+    должны попадать в свои ветки, остальные ошибки описываются
+    именем класса.
+
+    Args:
+        exc (Exception): Ошибка, которую нужно описать.
+        expected (str): Ожидаемое описание.
+    """
     assert describe_request_error(exc) == expected
+
+
+def redirect_session(urls=(), error=None):
+    """Создаёт поддельную сессию ``requests`` для ``follow_redirects``.
+
+    Args:
+        urls (Sequence[str]): Цепочка адресов: исходный, промежуточные,
+            конечный.
+        error (Exception | None): Ошибка, которую бросит ``session.get``.
+
+    Returns:
+        Mock: Сессия, у которой ``get`` возвращает ответ с ``history``
+        и ``url`` или бросает ``error``.
+    """
+    session = Mock()
+    session.get.side_effect = error
+    if urls:
+        history = [Mock(url=u) for u in urls[:-1]]
+        session.get.return_value = Mock(history=history, url=urls[-1])
+    return session
+
+
+@pytest.mark.parametrize("urls", [
+    ["https://a.com/"],
+    ["http://a.com", "https://a.com/"],
+    ["http://a.com", "http://b.com", "https://c.com/login"],
+])
+def test_follow_redirects_chain(urls):
+    """Проверяет, что функция возвращает всю цепочку адресов по порядку.
+
+    Args:
+        urls (list[str]): Цепочка без переадресаций, с одной и с двумя.
+    """
+    session = redirect_session(urls)
+    assert follow_redirects(urls[0], session=session) == urls
+
+
+def test_follow_redirects_request_params():
+    """Проверяет, какие параметры уходят в ``session.get``."""
+    session = redirect_session(["https://a.com/"])
+    follow_redirects("https://a.com/", timeout=2.5, session=session)
+    session.get.assert_called_once()
+    args, kwargs = session.get.call_args
+    assert args == ("https://a.com/",)
+    assert kwargs["timeout"] == 2.5
+    assert kwargs["allow_redirects"] is True
+    # stream=True, чтобы не качать тело страницы целиком
+    assert kwargs["stream"] is True
+    assert "PhishingDetector" in kwargs["headers"]["User-Agent"]
+
+
+def test_follow_redirects_closes_response():
+    """Проверяет, что ответ закрывается и соединение не висит."""
+    session = redirect_session(["https://a.com/"])
+    follow_redirects("https://a.com/", session=session)
+    session.get.return_value.close.assert_called_once()
+
+
+def test_follow_redirects_default_timeout():
+    """Проверяет, что тайм-аут по умолчанию равен 5 секундам."""
+    session = redirect_session(["https://a.com/"])
+    follow_redirects("https://a.com/", session=session)
+    assert session.get.call_args.kwargs["timeout"] == 5.0
+
+
+def test_follow_redirects_creates_session():
+    """Проверяет, что без ``session`` создаётся своя ``requests.Session``."""
+    fake = redirect_session(["https://a.com/"])
+    with patch("phishing_detector.network_checks.requests.Session",
+               return_value=fake):
+        assert follow_redirects("https://a.com/") == ["https://a.com/"]
+    fake.get.assert_called_once()
+
+
+def test_follow_redirects_too_many():
+    """Проверяет, что ``TooManyRedirects`` превращается в ``NetworkCheckError``.
+
+    Исходная ошибка должна сохраниться в ``__cause__``.
+    """
+    error = requests.TooManyRedirects()
+    session = redirect_session(error=error)
+    with pytest.raises(NetworkCheckError,
+                       match="бесконечная цепочка") as info:
+        follow_redirects("http://a.com", session=session)
+    assert info.value.__cause__ is error
+
+
+@pytest.mark.parametrize("error, reason", [
+    (requests.Timeout(), "истёк тайм-аут ожидания ответа"),
+    (requests.exceptions.SSLError(), "ошибка защищённого соединения"),
+    (requests.ConnectionError(), "не удалось соединиться с сервером"),
+    (requests.exceptions.InvalidURL(), "InvalidURL"),
+])
+def test_follow_redirects_request_error(error, reason):
+    """Проверяет, что ошибки ``requests`` дают «сайт не ответил: …».
+
+    Args:
+        error (requests.RequestException): Ошибка запроса.
+        reason (str): Ожидаемое описание причины.
+    """
+    session = redirect_session(error=error)
+    with pytest.raises(NetworkCheckError) as info:
+        follow_redirects("http://a.com", session=session)
+    assert str(info.value) == f"сайт не ответил: {reason}"
+    assert info.value.__cause__ is error
+
+
+def test_follow_redirects_other_errors_not_hidden():
+    """Проверяет, что ошибки не из ``requests`` не прячутся.
+
+    Такая ошибка — баг в коде, а не недоступный сайт, поэтому она
+    пробрасывается как есть.
+    """
+    session = redirect_session(error=ValueError("bug"))
+    with pytest.raises(ValueError):
+        follow_redirects("http://a.com", session=session)

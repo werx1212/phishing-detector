@@ -300,3 +300,32 @@ def describe_request_error(exc):
     if isinstance(exc, requests.HTTPError) and exc.response is not None:
         return f"сервер вернул код {exc.response.status_code}"
     return type(exc).__name__
+
+
+def follow_redirects(url, timeout=5.0, session=None):
+    """Открывает ссылку и возвращает цепочку переадресаций.
+
+    Args:
+        url (str): Ссылка со схемой.
+        timeout (float): Тайм-аут запроса в секундах.
+        session (requests.Session, optional): Сессия для запросов.
+
+    Returns:
+        list[str]: Адреса по порядку: исходный, промежуточные, конечный.
+
+    Raises:
+        NetworkCheckError: Если сайт не ответил или переадресаций
+            слишком много.
+    """
+    session = session or requests.Session()
+    headers = {"User-Agent": "Mozilla/5.0 (PhishingDetector)"}
+    try:
+        response = session.get(url, timeout=timeout, allow_redirects=True,
+                               headers=headers, stream=True)
+        response.close()
+    except requests.TooManyRedirects as exc:
+        raise NetworkCheckError("бесконечная цепочка переадресаций") from exc
+    except requests.RequestException as exc:
+        raise NetworkCheckError(
+            f"сайт не ответил: {describe_request_error(exc)}") from exc
+    return [item.url for item in response.history] + [response.url]
