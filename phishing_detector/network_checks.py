@@ -395,3 +395,58 @@ def _https_result(severity, details):
     """
     return CheckResult("no_https", "Отсутствие HTTPS", severity > 0,
                        severity, details)
+
+
+def check_https_support(url, cert_func=None, resolver=None,
+                        redirect_func=None):
+    """Проверяет по факту, работает ли сайт по HTTPS.
+
+    Программа подключается к порту 443 и проверяет сертификат, а затем
+    открывает ссылку и смотрит, по какому протоколу открылась конечная
+    страница (с учётом переадресаций).
+
+    Args:
+        url (str): Ссылка со схемой.
+        cert_func (callable, optional): Функция ``host -> сертификат``;
+            по умолчанию :func:`fetch_certificate`.
+        resolver (callable, optional): Функция проверки DNS; по
+            умолчанию :func:`resolve_host`.
+        redirect_func (callable, optional): Функция ``url -> цепочка
+            адресов``; по умолчанию :func:`follow_redirects`.
+
+    Returns:
+        CheckResult: Результат критерия ``no_https``. Сайт без HTTPS или
+        с недействительным сертификатом даёт силу 1.0, переход с HTTPS
+        на HTTP — 0.7, ссылка по HTTP на сайт с рабочим HTTPS — 0.5.
+
+    Raises:
+        NetworkCheckError: Если домен не существует, и проверить HTTPS
+            невозможно.
+    """
+    host = extract_host(url)
+    (resolver or resolve_host)(host)
+    try:
+        (cert_func or fetch_certificate)(host)
+    except ssl.SSLCertVerificationError as exc:
+        return _https_result(1.0, "HTTPS не работает: сертификат не "
+                                  f"прошёл проверку ({exc.verify_message})")
+    except NetworkCheckError:
+        return _https_result(1.0, "Сайт не принимает HTTPS-соединения "
+                                  "(порт 443 недоступен)")
+    start_scheme = urlsplit(url).scheme.lower()
+    try:
+        chain = (redirect_func or follow_redirects)(url)
+        final_scheme = urlsplit(chain[-1]).scheme.lower()
+    except NetworkCheckError:
+        final_scheme = start_scheme
+    if final_scheme == "https":
+        if start_scheme == "http":
+            return _https_result(0.0, "Сайт работает по HTTPS и сам "
+                                      "переводит с HTTP на HTTPS")
+        return _https_result(0.0, "Соединение по HTTPS установлено, "
+                                  "сертификат действителен")
+    if start_scheme == "https":
+        return _https_result(0.7, "Сайт перенаправляет с HTTPS на "
+                                  "незащищённый HTTP")
+    return _https_result(0.5, "Сайт поддерживает HTTPS, но страница "
+                              "открывается по незащищённому HTTP")

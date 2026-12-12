@@ -31,7 +31,8 @@ from phishing_detector.network_checks import (
     follow_redirects,
     check_redirects,
     resolve_host,
-    _https_result
+    _https_result,
+    check_https_support
 )
 
 
@@ -872,3 +873,150 @@ def test_https_result(severity, triggered):
     assert result.triggered is triggered
     assert result.severity == severity
     assert result.details == "пояснение"
+
+
+def https_funcs(final_url=None, cert_error=None, redirect_error=None):
+    """Создаёт поддельные функции для ``check_https_support``.
+
+    Args:
+        final_url (str | None): Конечный адрес цепочки переадресаций.
+        cert_error (Exception | None): Ошибка получения сертификата.
+        redirect_error (Exception | None): Ошибка перехода по ссылке.
+
+    Returns:
+        dict: ``resolver``, ``cert_func`` и ``redirect_func`` в виде
+        ``Mock``, их можно передать в функцию через ``**``.
+    """
+    return {
+        "resolver": Mock(return_value=["1.2.3.4"]),
+        "cert_func": Mock(side_effect=cert_error),
+        "redirect_func": Mock(return_value=[final_url],
+                              side_effect=redirect_error),
+    }
+
+
+@pytest.mark.parametrize("url, final_url, severity, details", [
+    ("https://example.com", "https://example.com/", 0.0,
+     "Соединение по HTTPS установлено, сертификат действителен"),
+    ("http://example.com", "https://example.com/", 0.0,
+     "Сайт работает по HTTPS и сам переводит с HTTP на HTTPS"),
+    ("https://example.com", "http://example.com/", 0.7,
+     "Сайт перенаправляет с HTTPS на незащищённый HTTP"),
+    ("http://example.com", "http://example.com/", 0.5,
+     "Сайт поддерживает HTTPS, но страница открывается по незащищённому "
+     "HTTP"),
+])
+def test_https_support_schemes(url, final_url, severity, details):
+    """Проверяет оценку по схеме исходного и конечного адреса.
+
+    Сертификат в этих случаях рабочий, результат зависит только от того,
+    на каком протоколе заканчивается цепочка переадресаций.
+
+    Args:
+        url (str): Проверяемая ссылка.
+        final_url (str): Конечный адрес после переадресаций.
+        severity (float): Ожидаемая сила признака.
+        details (str): Ожидаемое пояснение.
+    """
+    result = check_https_support(url, **https_funcs(final_url))
+    assert result.key == "no_https"
+    assert result.severity == severity
+    assert result.triggered == (severity > 0)
+    assert result.details == details
+
+
+def test_https_support_scheme_case_insensitive():
+    """Проверяет, что схема в верхнем регистре распознаётся."""
+    result = check_https_support("HTTP://example.com",
+                                 **https_funcs("HTTPS://example.com/"))
+    assert result.details == ("Сайт работает по HTTPS и сам переводит "
+                              "с HTTP на HTTPS")
+
+
+def test_https_support_passes_host_and_url():
+    """Проверяет, что в функции уходят хост и исходная ссылка."""
+    funcs = https_funcs("https://example.com/")
+    check_https_support("https://Example.com/login", **funcs)
+    funcs["resolver"].assert_called_once_with("example.com")
+    funcs["cert_func"].assert_called_once_with("example.com")
+    funcs["redirect_func"].assert_called_once_with(
+        "https://Example.com/login")
+
+
+def test_https_support_bad_certificate():
+    """Проверяет, что непрошедший проверку сертификат даёт силу 1.0.
+
+    Причина из ``verify_message`` должна попасть в пояснение,
+    а переходить по ссылке уже не нужно.
+    """
+    error = ssl.SSLCertVerificationError()
+    error.verify_message = "certificate has expired"
+    funcs = https_funcs(cert_error=error)
+    result = check_https_support("https://example.com", **funcs)
+    assert result.severity == 1.0
+    assert result.details == ("HTTPS не работает: сертификат не прошёл "
+                              "проверку (certificate has expired)")
+    funcs["redirect_func"].assert_not_called()
+
+
+def test_https_support_port_closed():
+    """Проверяет, что недоступный порт 443 даёт силу 1.0."""
+    funcs = https_funcs(cert_error=NetworkCheckError("refused"))
+    result = check_https_support("http://example.com", **funcs)
+    assert result.severity == 1.0
+    assert result.details == ("Сайт не принимает HTTPS-соединения "
+                              "(порт 443 недоступен)")
+    funcs["redirect_func"].assert_not_called()
+
+
+@pytest.mark.parametrize("url, severity", [
+    ("https://example.com", 0.0),
+    ("http://example.com", 0.5),
+])
+def test_https_support_redirect_error(url, severity):
+    """Проверяет, что при ошибке перехода берётся схема исходной ссылки.
+
+    Сертификат рабочий, но страница не открылась: https-ссылка
+    считается нормальной, http-ссылка даёт 0.5.
+
+    Args:
+        url (str): Проверяемая ссылка.
+        severity (float): Ожидаемая сила признака.
+    """
+    funcs = https_funcs(redirect_error=NetworkCheckError("timeout"))
+    assert check_https_support(url, **funcs).severity == severity
+
+
+def test_https_support_dns_error_not_hidden():
+    """Проверяет, что ошибка DNS не превращается в «нет HTTPS».
+
+    Домена нет вообще — это другая проблема, она пробрасывается
+    дальше, а сертификат не запрашивается.
+    """
+    funcs = https_funcs()
+    funcs["resolver"].side_effect = NetworkCheckError("не найден в DNS")
+    with pytest.raises(NetworkCheckError, match="DNS"):
+        check_https_support("https://no-such.test", **funcs)
+    funcs["cert_func"].assert_not_called()
+
+
+def test_https_support_invalid_url():
+    """Проверяет, что кривая ссылка даёт ``InvalidURLError`` до запросов."""
+    funcs = https_funcs()
+    with pytest.raises(InvalidURLError):
+        check_https_support("ftp://example.com", **funcs)
+    funcs["resolver"].assert_not_called()
+
+
+def test_https_support_default_functions():
+    """Проверяет, что без аргументов берутся функции модуля по умолчанию."""
+    module = "phishing_detector.network_checks"
+    with patch(f"{module}.resolve_host") as resolver, \
+            patch(f"{module}.fetch_certificate") as cert_func, \
+            patch(f"{module}.follow_redirects",
+                  return_value=["https://example.com/"]) as redirect_func:
+        result = check_https_support("https://example.com")
+    assert result.severity == 0.0
+    resolver.assert_called_once_with("example.com")
+    cert_func.assert_called_once_with("example.com")
+    redirect_func.assert_called_once_with("https://example.com")
