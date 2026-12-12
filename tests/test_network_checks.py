@@ -19,6 +19,7 @@ import requests
 
 from phishing_detector.exceptions import InvalidURLError, NetworkCheckError
 from phishing_detector.network_checks import (
+    MAX_REDIRECTS,
     _default_whois,
     _first_date,
     check_ssl_certificate,
@@ -27,7 +28,8 @@ from phishing_detector.network_checks import (
     registered_domain,
     _issuer_name,
     describe_request_error,
-    follow_redirects
+    follow_redirects,
+    check_redirects
 )
 
 
@@ -701,3 +703,79 @@ def test_follow_redirects_other_errors_not_hidden():
     session = redirect_session(error=ValueError("bug"))
     with pytest.raises(ValueError):
         follow_redirects("http://a.com", session=session)
+
+
+def test_check_redirects_none():
+    """Проверяет, что без переадресаций признак не срабатывает."""
+    session = redirect_session(["https://example.com/"])
+    result = check_redirects("https://example.com/", session=session)
+    assert result.key == "redirects"
+    assert result.title == "Переадресация"
+    assert not result.triggered
+    assert result.severity == 0.0
+    assert result.details == "Переадресации нет"
+
+
+@pytest.mark.parametrize("urls, severity", [
+    (["http://example.com", "https://example.com/"], 0.0),
+    (["https://example.com", "https://a.example.com",
+      "https://b.example.com/"], 0.0),
+    (["https://example.com", "https://a.example.com",
+      "https://b.example.com", "https://c.example.com/"], 0.5),
+])
+def test_check_redirects_same_domain(urls, severity):
+    """Проверяет переходы в пределах одного домена.
+
+    До ``MAX_REDIRECTS`` переходов включительно признак не срабатывает,
+    больше даёт силу 0.5. Поддомены считаются тем же доменом.
+
+    Args:
+        urls (list[str]): Цепочка адресов.
+        severity (float): Ожидаемая сила признака.
+    """
+    # граница в данных выше рассчитана на MAX_REDIRECTS = 2
+    assert MAX_REDIRECTS == 2
+    session = redirect_session(urls)
+    result = check_redirects(urls[0], session=session)
+    assert result.severity == severity
+    assert result.triggered == (severity > 0)
+    assert result.details == (
+        f"Переходов в пределах домена: {len(urls) - 1}: "
+        + " → ".join(urls))
+
+
+def test_check_redirects_other_domain():
+    """Проверяет, что переход на чужой домен даёт силу 1.0."""
+    urls = ["https://bit.ly/abc", "https://login.evil.co.uk/pay"]
+    session = redirect_session(urls)
+    result = check_redirects(urls[0], session=session)
+    assert result.triggered
+    assert result.severity == 1.0
+    # в пояснении купленный домен, а не полный хост
+    assert result.details == (
+        "Перенаправляет на другой домен evil.co.uk: "
+        "https://bit.ly/abc → https://login.evil.co.uk/pay")
+
+
+def test_check_redirects_other_domain_wins_over_hops():
+    """Проверяет, что чужой домен важнее числа переходов.
+
+    Даже при одном переходе сила 1.0, а не 0.0 или 0.5.
+    """
+    urls = ["https://example.com", "https://example.net/"]
+    result = check_redirects(urls[0], session=redirect_session(urls))
+    assert result.severity == 1.0
+
+
+def test_check_redirects_passes_timeout():
+    """Проверяет, что тайм-аут доходит до запроса."""
+    session = redirect_session(["https://example.com/"])
+    check_redirects("https://example.com/", timeout=1.5, session=session)
+    assert session.get.call_args.kwargs["timeout"] == 1.5
+
+
+def test_check_redirects_network_error():
+    """Проверяет, что ошибка сети не прячется, а доходит до вызывающего."""
+    session = redirect_session(error=requests.ConnectionError())
+    with pytest.raises(NetworkCheckError, match="сайт не ответил"):
+        check_redirects("https://example.com/", session=session)
