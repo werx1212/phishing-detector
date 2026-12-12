@@ -2,8 +2,7 @@
 
 Владелец: Участник 3.
 """
-from phishing_detector.blacklist import canonical_url
-from phishing_detector.blacklist import parse_feed
+from phishing_detector.blacklist import canonical_url, parse_feed
 from phishing_detector.exceptions import BlacklistError
 from pytest import raises
 
@@ -71,23 +70,22 @@ def test_canonical_url_ipv6():
 
 
 def test_parse_feed_skip_comments():
-    """проверяет, что ссылки разбиваются по отделности,
-    пропускается пустая строка и комментарии и ссылки находяться"""
+    """Проверяет, что комментарий и пустая строка пропускаются."""
     result = parse_feed("# comment\nhttps://evil.com/login\n"
                         "\nhttp://bad-site.net/\n")
     assert result == {"https://evil.com/login", "http://bad-site.net"}
 
 
 def test_parse_feed_duplicates():
-    """проверяем, что если в списке одна и та же ссылка записана по-разному,
-     в результате она будет одна."""
+    """Проверяет, что одна ссылка, записанная по-разному, даёт одну."""
     result = parse_feed("https://a.com\nhttps://A.com/\n")
     assert result == {"https://a.com"}
 
 
 def test_parse_feed_bad_line():
-    """тест проверяет, что битая строка пропускается."""
-    result = parse_feed("http://:8080very_bad_ssilka/\nhttps://a.com\n")
+    """Проверяет, что строки с кривым портом и без хоста пропускаются."""
+    result = parse_feed("http://:8080very_bad_ssilka/\nhttp://:8080/\n"
+                        "https://a.com\n")
     assert result == {"https://a.com"}
 
 
