@@ -30,7 +30,8 @@ from phishing_detector.network_checks import (
     describe_request_error,
     follow_redirects,
     check_redirects,
-    resolve_host
+    resolve_host,
+    _https_result
 )
 
 
@@ -847,3 +848,27 @@ def test_resolve_host_other_errors_not_hidden():
                side_effect=OSError("network is unreachable")):
         with pytest.raises(OSError, match="unreachable"):
             resolve_host("example.com")
+
+
+@pytest.mark.parametrize("severity, triggered", [
+    (0.0, False),
+    (0.5, True),
+    (0.7, True),
+    (1.0, True),
+])
+def test_https_result(severity, triggered):
+    """Проверяет, что результат собирается с ключом ``no_https``.
+
+    Признак срабатывает при любой силе больше нуля, пояснение
+    передаётся без изменений.
+
+    Args:
+        severity (float): Сила признака.
+        triggered (bool): Ожидаемое значение ``triggered``.
+    """
+    result = _https_result(severity, "пояснение")
+    assert result.key == "no_https"
+    assert result.title == "Отсутствие HTTPS"
+    assert result.triggered is triggered
+    assert result.severity == severity
+    assert result.details == "пояснение"
