@@ -280,3 +280,173 @@ def describe_request_error(exc):
     if isinstance(exc, requests.HTTPError) and exc.response is not None:
         return f"сервер вернул код {exc.response.status_code}"
     return type(exc).__name__
+
+
+def describe_request_error(exc):
+    """Переводит ошибку библиотеки ``requests`` в понятный текст.
+
+    Args:
+        exc (requests.RequestException): Возникшая ошибка.
+
+    Returns:
+        str: Короткое описание причины на русском языке.
+    """
+    if isinstance(exc, requests.Timeout):
+        return "истёк тайм-аут ожидания ответа"
+    if isinstance(exc, requests.exceptions.SSLError):
+        return "ошибка защищённого соединения"
+    if isinstance(exc, requests.ConnectionError):
+        return "не удалось соединиться с сервером"
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f"сервер вернул код {exc.response.status_code}"
+    return type(exc).__name__
+
+
+def follow_redirects(url, timeout=5.0, session=None):
+    """Открывает ссылку и возвращает цепочку переадресаций.
+
+    Args:
+        url (str): Ссылка со схемой.
+        timeout (float): Тайм-аут запроса в секундах.
+        session (requests.Session, optional): Сессия для запросов.
+
+    Returns:
+        list[str]: Адреса по порядку: исходный, промежуточные, конечный.
+
+    Raises:
+        NetworkCheckError: Если сайт не ответил или переадресаций
+            слишком много.
+    """
+    session = session or requests.Session()
+    headers = {"User-Agent": "Mozilla/5.0 (PhishingDetector)"}
+    try:
+        response = session.get(url, timeout=timeout, allow_redirects=True,
+                               headers=headers, stream=True)
+        response.close()
+    except requests.TooManyRedirects as exc:
+        raise NetworkCheckError("бесконечная цепочка переадресаций") from exc
+    except requests.RequestException as exc:
+        raise NetworkCheckError(
+            f"сайт не ответил: {describe_request_error(exc)}") from exc
+    return [item.url for item in response.history] + [response.url]
+
+
+def check_redirects(url, timeout=5.0, session=None):
+    """Проверяет, перенаправляет ли ссылка на другой сайт.
+
+    Args:
+        url (str): Ссылка со схемой.
+        timeout (float): Тайм-аут запроса в секундах.
+        session (requests.Session, optional): Сессия для запросов.
+
+    Returns:
+        CheckResult: Результат критерия ``redirects``. Переход на другой
+        домен даёт силу 1.0, больше двух переходов в пределах домена —
+        0.5.
+
+    Raises:
+        NetworkCheckError: Если сайт недоступен.
+    """
+    chain = follow_redirects(url, timeout=timeout, session=session)
+    hops = len(chain) - 1
+    start = registered_domain(extract_host(url))
+    final_host = urlsplit(chain[-1]).hostname or ""
+    final = registered_domain(final_host)
+    if hops == 0:
+        return CheckResult("redirects", "Переадресация", False, 0.0,
+                           "Переадресации нет")
+    route = " → ".join(chain)
+    if final != start:
+        return CheckResult("redirects", "Переадресация", True, 1.0,
+                           f"Перенаправляет на другой домен {final}: {route}")
+    severity = 0.5 if hops > MAX_REDIRECTS else 0.0
+    return CheckResult("redirects", "Переадресация", severity > 0, severity,
+                       f"Переходов в пределах домена: {hops}: {route}")
+
+
+def resolve_host(host):
+    """Проверяет, что имя хоста существует в DNS.
+
+    Args:
+        host (str): Имя хоста или IP-адрес.
+
+    Returns:
+        list[str]: IP-адреса хоста.
+
+    Raises:
+        NetworkCheckError: Если хост не найден в DNS.
+    """
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except (socket.gaierror, UnicodeError) as exc:
+        raise NetworkCheckError(f"домен {host} не найден в DNS") from exc
+    return sorted({info[4][0] for info in infos})
+
+
+def _https_result(severity, details):
+    """Создаёт результат критерия ``no_https``.
+
+    Args:
+        severity (float): Сила признака от 0 до 1.
+        details (str): Пояснение для пользователя.
+
+    Returns:
+        CheckResult: Результат фактической проверки HTTPS.
+    """
+    return CheckResult("no_https", "Отсутствие HTTPS", severity > 0,
+                       severity, details)
+
+
+def check_https_support(url, cert_func=None, resolver=None,
+                        redirect_func=None):
+    """Проверяет по факту, работает ли сайт по HTTPS.
+
+    Программа подключается к порту 443 и проверяет сертификат, а затем
+    открывает ссылку и смотрит, по какому протоколу открылась конечная
+    страница (с учётом переадресаций).
+
+    Args:
+        url (str): Ссылка со схемой.
+        cert_func (callable, optional): Функция ``host -> сертификат``;
+            по умолчанию :func:`fetch_certificate`.
+        resolver (callable, optional): Функция проверки DNS; по
+            умолчанию :func:`resolve_host`.
+        redirect_func (callable, optional): Функция ``url -> цепочка
+            адресов``; по умолчанию :func:`follow_redirects`.
+
+    Returns:
+        CheckResult: Результат критерия ``no_https``. Сайт без HTTPS или
+        с недействительным сертификатом даёт силу 1.0, переход с HTTPS
+        на HTTP — 0.7, ссылка по HTTP на сайт с рабочим HTTPS — 0.5.
+
+    Raises:
+        NetworkCheckError: Если домен не существует, и проверить HTTPS
+            невозможно.
+    """
+    host = extract_host(url)
+    (resolver or resolve_host)(host)
+    try:
+        (cert_func or fetch_certificate)(host)
+    except ssl.SSLCertVerificationError as exc:
+        return _https_result(1.0, "HTTPS не работает: сертификат не "
+                                  f"прошёл проверку ({exc.verify_message})")
+    except NetworkCheckError:
+        return _https_result(1.0, "Сайт не принимает HTTPS-соединения "
+                                  "(порт 443 недоступен)")
+    start_scheme = urlsplit(url).scheme.lower()
+    try:
+        chain = (redirect_func or follow_redirects)(url)
+        final_scheme = urlsplit(chain[-1]).scheme.lower()
+    except NetworkCheckError:
+        final_scheme = start_scheme
+    if final_scheme == "https":
+        if start_scheme == "http":
+            return _https_result(0.0, "Сайт работает по HTTPS и сам "
+                                      "переводит с HTTP на HTTPS")
+        return _https_result(0.0, "Соединение по HTTPS установлено, "
+                                  "сертификат действителен")
+    if start_scheme == "https":
+        return _https_result(0.7, "Сайт перенаправляет с HTTPS на "
+                                  "незащищённый HTTP")
+    return _https_result(0.5, "Сайт поддерживает HTTPS, но страница "
+                              "открывается по незащищённому HTTP")
