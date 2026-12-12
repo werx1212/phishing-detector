@@ -318,5 +318,4 @@ def _decode_label(label) -> str:
         except UnicodeError:
             return label
 
-    else:
-        return label
+    return label
