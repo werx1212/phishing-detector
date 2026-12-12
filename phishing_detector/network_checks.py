@@ -362,3 +362,22 @@ def check_redirects(url, timeout=5.0, session=None):
     severity = 0.5 if hops > MAX_REDIRECTS else 0.0
     return CheckResult("redirects", "Переадресация", severity > 0, severity,
                        f"Переходов в пределах домена: {hops}: {route}")
+
+
+def resolve_host(host):
+    """Проверяет, что имя хоста существует в DNS.
+
+    Args:
+        host (str): Имя хоста или IP-адрес.
+
+    Returns:
+        list[str]: IP-адреса хоста.
+
+    Raises:
+        NetworkCheckError: Если хост не найден в DNS.
+    """
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except (socket.gaierror, UnicodeError) as exc:
+        raise NetworkCheckError(f"домен {host} не найден в DNS") from exc
+    return sorted({info[4][0] for info in infos})
