@@ -29,7 +29,8 @@ from phishing_detector.network_checks import (
     _issuer_name,
     describe_request_error,
     follow_redirects,
-    check_redirects
+    check_redirects,
+    resolve_host
 )
 
 
@@ -779,3 +780,70 @@ def test_check_redirects_network_error():
     session = redirect_session(error=requests.ConnectionError())
     with pytest.raises(NetworkCheckError, match="сайт не ответил"):
         check_redirects("https://example.com/", session=session)
+
+
+def addrinfo(*ips):
+    """Создаёт ответ в формате ``socket.getaddrinfo``.
+
+    Args:
+        *ips (str): IP-адреса, по одной записи на адрес.
+
+    Returns:
+        list[tuple]: Записи ``(family, type, proto, canonname, sockaddr)``.
+    """
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0))
+            for ip in ips]
+
+
+def test_resolve_host_returns_sorted_unique_ips():
+    """Проверяет, что адреса возвращаются отсортированными и без повторов.
+
+    ``getaddrinfo`` отдаёт один адрес несколько раз (для TCP, UDP
+    и raw-сокетов), в результате он должен остаться один.
+    """
+    infos = addrinfo("93.184.216.34", "1.2.3.4", "93.184.216.34",
+                     "2606:2800:220:1::248")
+    with patch("phishing_detector.network_checks.socket.getaddrinfo",
+               return_value=infos) as getaddrinfo:
+        result = resolve_host("example.com")
+    assert result == ["1.2.3.4", "2606:2800:220:1::248", "93.184.216.34"]
+    getaddrinfo.assert_called_once_with("example.com", None)
+
+
+def test_resolve_host_single_ip():
+    """Проверяет, что один адрес возвращается списком из одного элемента."""
+    with patch("phishing_detector.network_checks.socket.getaddrinfo",
+               return_value=addrinfo("10.0.0.1")):
+        assert resolve_host("example.com") == ["10.0.0.1"]
+
+
+@pytest.mark.parametrize("error", [
+    socket.gaierror(socket.EAI_NONAME, "Name or service not known"),
+    # так падает кодирование слишком длинного или кривого домена в IDNA
+    UnicodeError("label too long"),
+])
+def test_resolve_host_not_found(error):
+    """Проверяет, что ненайденный домен даёт ``NetworkCheckError``.
+
+    Исходная ошибка должна сохраниться в ``__cause__``.
+
+    Args:
+        error (Exception): Ошибка, которую бросает ``getaddrinfo``.
+    """
+    with patch("phishing_detector.network_checks.socket.getaddrinfo",
+               side_effect=error):
+        with pytest.raises(NetworkCheckError) as info:
+            resolve_host("no-such-domain.test")
+    assert str(info.value) == "домен no-such-domain.test не найден в DNS"
+    assert info.value.__cause__ is error
+
+
+def test_resolve_host_other_errors_not_hidden():
+    """Проверяет, что прочие ошибки сокета не выдаются за «домен не найден».
+
+    Например, ``OSError`` без сети — это не отсутствие домена в DNS.
+    """
+    with patch("phishing_detector.network_checks.socket.getaddrinfo",
+               side_effect=OSError("network is unreachable")):
+        with pytest.raises(OSError, match="unreachable"):
+            resolve_host("example.com")
