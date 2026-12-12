@@ -19,7 +19,6 @@ from phishing_detector.static_checks import (
 from phishing_detector.exceptions import InvalidURLError
 
 
-
 def test_normalize_url():
     """Проверяет, является ли введённая ссылка корректной."""
 
@@ -55,7 +54,6 @@ def test_normalize_url_is_none():
         normalize_url(None)
 
 
-
 def test_extract_host_domain():
     """Проверяет, что при разборе ссылки извлекается 
     домен без порта в нижнем регистре.
@@ -81,7 +79,6 @@ def test_extract_host_without_domain():
 
     with pytest.raises(InvalidURLError):
         extract_host("http:///a")
-
 
 
 def test_parse_ip_ipv4_ipv6():
@@ -129,7 +126,6 @@ def test_parse_ip_border():
         ipaddress.IPv4Address("255.255.255.255")
 
 
-
 def test_check_ip_address_found():
     """Проверяет обнаружение IP-адреса."""
     res1 = check_ip_address("http://192.168.1.10")
@@ -171,7 +167,6 @@ def test_check_ip_address_not_found():
     assert res.severity == 0.0
 
 
-
 def test_check_url_length_more_than_100():
     """Проверяет, что длина ссылки > 100."""
     res = check_url_length("http://example.com/oioioi6752dynastyprivethelloworldourprojectthebestlllallallallallallallallallallalll")
@@ -194,7 +189,6 @@ def test_check_url_length_less_than_75():
     assert res.key == "url_length"
     assert res.triggered is False
     assert res.severity == 0.0
-
 
 
 def test_too_many_hyphens():
@@ -223,7 +217,6 @@ def test_no_punycode_or_many_hyphens():
     assert res.severity == 0.0
 
 
-
 def test_check_https_is_here():
     """Проверяет наличие https в схеме."""
     res = check_https("https://example.com")
@@ -246,7 +239,6 @@ def test_check_invalid_scheme():
         check_https("ftp://example.com")
 
 
-
 def test_replace_homoglyphs_without_changing():
     """Проверяет, что строка после функции остается неизменной."""
     res = replace_homoglyphs("https://example.com")
@@ -260,7 +252,6 @@ def test_replace_homoglyphs_changes():
 
     res = replace_homoglyphs("paypa1")
     assert res == "paypal"
-
 
 
 def test_mixed_scripts():
@@ -280,10 +271,9 @@ def test_no_eng():
     assert _mixed_scripts("привет") is False
 
 
-
 def test_decode_label():
     """Проверяет наличие в метке punycode и декодирует его."""
-    assert _decode_label("xn--pple-43d") == "аpple-43d"
+    assert _decode_label("xn--pple-43d") == "аpple"
 
 
 def test_decode_normal_label():

@@ -313,8 +313,7 @@ def _decode_label(label) -> str:
     if label.startswith("xn--"):
 
         try:
-            label = label.encode("ascii").decode("idna")
-            return label
+            return label.encode("ascii").decode("idna")
         
         except UnicodeError:
             return label
