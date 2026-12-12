@@ -280,3 +280,23 @@ def describe_request_error(exc):
     if isinstance(exc, requests.HTTPError) and exc.response is not None:
         return f"сервер вернул код {exc.response.status_code}"
     return type(exc).__name__
+
+
+def describe_request_error(exc):
+    """Переводит ошибку библиотеки ``requests`` в понятный текст.
+
+    Args:
+        exc (requests.RequestException): Возникшая ошибка.
+
+    Returns:
+        str: Короткое описание причины на русском языке.
+    """
+    if isinstance(exc, requests.Timeout):
+        return "истёк тайм-аут ожидания ответа"
+    if isinstance(exc, requests.exceptions.SSLError):
+        return "ошибка защищённого соединения"
+    if isinstance(exc, requests.ConnectionError):
+        return "не удалось соединиться с сервером"
+    if isinstance(exc, requests.HTTPError) and exc.response is not None:
+        return f"сервер вернул код {exc.response.status_code}"
+    return type(exc).__name__

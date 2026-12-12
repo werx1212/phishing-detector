@@ -25,7 +25,8 @@ from phishing_detector.network_checks import (
     check_whois,
     describe_request_error,
     registered_domain,
-    _issuer_name
+    _issuer_name,
+    describe_request_error
 )
 
 
@@ -537,4 +538,31 @@ def test_describe_request_error_fallback(exc, expected):
         exc (requests.RequestException): Ошибка без отдельного описания.
         expected (str): Ожидаемое имя класса.
     """
+    assert describe_request_error(exc) == expected
+
+
+def http_error(status_code):
+    response = requests.Response()
+    response.status_code = status_code
+    return requests.HTTPError(response=response)
+
+
+@pytest.mark.parametrize("exc, expected", [
+    (requests.Timeout(), "истёк тайм-аут ожидания ответа"),
+    (requests.ReadTimeout(), "истёк тайм-аут ожидания ответа"),
+    # ConnectTimeout наследует и Timeout, и ConnectionError
+    (requests.ConnectTimeout(), "истёк тайм-аут ожидания ответа"),
+    # SSLError — подкласс ConnectionError, поэтому важен порядок проверок
+    (requests.exceptions.SSLError(), "ошибка защищённого соединения"),
+    (requests.ConnectionError(), "не удалось соединиться с сервером"),
+    (requests.exceptions.ProxyError(), "не удалось соединиться с сервером"),
+    (http_error(404), "сервер вернул код 404"),
+    (http_error(500), "сервер вернул код 500"),
+    # без response код взять неоткуда
+    (requests.HTTPError(), "HTTPError"),
+    (requests.TooManyRedirects(), "TooManyRedirects"),
+    (requests.RequestException(), "RequestException"),
+    (ValueError(), "ValueError"),
+])
+def test_describe_request_error(exc, expected):
     assert describe_request_error(exc) == expected
