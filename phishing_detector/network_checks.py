@@ -381,3 +381,17 @@ def resolve_host(host):
     except (socket.gaierror, UnicodeError) as exc:
         raise NetworkCheckError(f"домен {host} не найден в DNS") from exc
     return sorted({info[4][0] for info in infos})
+
+
+def _https_result(severity, details):
+    """Создаёт результат критерия ``no_https``.
+
+    Args:
+        severity (float): Сила признака от 0 до 1.
+        details (str): Пояснение для пользователя.
+
+    Returns:
+        CheckResult: Результат фактической проверки HTTPS.
+    """
+    return CheckResult("no_https", "Отсутствие HTTPS", severity > 0,
+                       severity, details)
