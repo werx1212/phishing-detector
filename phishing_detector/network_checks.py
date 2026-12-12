@@ -329,3 +329,36 @@ def follow_redirects(url, timeout=5.0, session=None):
         raise NetworkCheckError(
             f"сайт не ответил: {describe_request_error(exc)}") from exc
     return [item.url for item in response.history] + [response.url]
+
+
+def check_redirects(url, timeout=5.0, session=None):
+    """Проверяет, перенаправляет ли ссылка на другой сайт.
+
+    Args:
+        url (str): Ссылка со схемой.
+        timeout (float): Тайм-аут запроса в секундах.
+        session (requests.Session, optional): Сессия для запросов.
+
+    Returns:
+        CheckResult: Результат критерия ``redirects``. Переход на другой
+        домен даёт силу 1.0, больше двух переходов в пределах домена —
+        0.5.
+
+    Raises:
+        NetworkCheckError: Если сайт недоступен.
+    """
+    chain = follow_redirects(url, timeout=timeout, session=session)
+    hops = len(chain) - 1
+    start = registered_domain(extract_host(url))
+    final_host = urlsplit(chain[-1]).hostname or ""
+    final = registered_domain(final_host)
+    if hops == 0:
+        return CheckResult("redirects", "Переадресация", False, 0.0,
+                           "Переадресации нет")
+    route = " → ".join(chain)
+    if final != start:
+        return CheckResult("redirects", "Переадресация", True, 1.0,
+                           f"Перенаправляет на другой домен {final}: {route}")
+    severity = 0.5 if hops > MAX_REDIRECTS else 0.0
+    return CheckResult("redirects", "Переадресация", severity > 0, severity,
+                       f"Переходов в пределах домена: {hops}: {route}")
