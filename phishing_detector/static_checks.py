@@ -299,3 +299,23 @@ def _mixed_scripts(label) -> bool:
                 no_eng = True
 
     return eng and no_eng
+
+
+def _decode_label(label) -> str:
+    """Декодирует Punycode.
+                                
+    Args: 
+        label(str): метка домена.
+                                
+    Returns:
+        str: декодированная метка или исходная, если декодирование не удалось.
+    """ 
+    if label.startswith("xn--"):
+
+        try:
+            return label.encode("ascii").decode("idna")
+        
+        except UnicodeError:
+            return label
+
+    return label
