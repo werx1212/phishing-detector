@@ -16,6 +16,7 @@ from phishing_detector.static_checks import (
     _mixed_scripts,
     _decode_label,
     check_homoglyphs,
+    run_static_checks
 )
 from phishing_detector.exceptions import InvalidURLError
 
@@ -337,3 +338,18 @@ def test_check_no_triggering():
     assert res4.key == "homoglyphs"
     assert res4.triggered is False
     assert res4.severity == 0.0
+
+
+def test_run_static_checks():
+    """Проверяет, что возвращаются результаты пяти статических проверок."""
+    res = run_static_checks("https://google.com")
+    assert [el.key for el in res] == ["ip_address", "url_length", 
+        "hyphens", "no_https", "homoglyphs"]
+    assert len(res) == 5
+    assert type(res) is list
+
+
+def test_run_static_checks_error():
+    """Проверяет возникновение ошибки."""
+    with pytest.raises(InvalidURLError):
+        run_static_checks("ftp://example.com")
