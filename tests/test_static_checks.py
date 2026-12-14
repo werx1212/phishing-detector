@@ -15,6 +15,7 @@ from phishing_detector.static_checks import (
     replace_homoglyphs,
     _mixed_scripts,
     _decode_label,
+    check_homoglyphs,
 )
 from phishing_detector.exceptions import InvalidURLError
 
@@ -285,3 +286,54 @@ def test_decode_label_with_unicodeerror():
     """Проверяет, что при punycode произошла ошибка UnicodeError
     и возвращает исходную метку."""
     assert _decode_label("xn--!") == "xn--!"
+
+
+def test_check_triggering():
+    """Проверяет, что метка подозрительна."""
+    res1 = check_homoglyphs("https://g00gle.com")
+    assert res1.key == "homoglyphs"
+    assert res1.triggered is True
+    assert res1.severity == 1.0
+
+    res2 = check_homoglyphs("https://paypa1-secure.com")
+    assert res2.key == "homoglyphs"
+    assert res2.triggered is True
+    assert res2.severity == 1.0
+
+    res3 = check_homoglyphs("https://5berbank-online.ru")
+    assert res3.key == "homoglyphs"
+    assert res3.triggered is True
+    assert res3.severity == 1.0
+
+    res4 = check_homoglyphs("https://xn--pple-43d.com")
+    assert res4.key == "homoglyphs"
+    assert res4.triggered is True
+    assert res4.severity == 1.0
+
+    res5 = check_homoglyphs("https://gооgle.com")
+    assert res5.key == "homoglyphs"
+    assert res5.triggered is True
+    assert res5.severity == 1.0
+
+
+def test_check_no_triggering():
+    """Проверяет, что метка домена обычная."""
+    res1 = check_homoglyphs("https://google.com")
+    assert res1.key == "homoglyphs"
+    assert res1.triggered is False
+    assert res1.severity == 0.0
+
+    res2 = check_homoglyphs("https://web2.example.com")
+    assert res2.key == "homoglyphs"
+    assert res2.triggered is False
+    assert res2.severity == 0.0
+
+    res3 = check_homoglyphs("https://пример.рф")
+    assert res3.key == "homoglyphs"
+    assert res3.triggered is False
+    assert res3.severity == 0.0
+
+    res4 = check_homoglyphs("https://192.168.0.1")
+    assert res4.key == "homoglyphs"
+    assert res4.triggered is False
+    assert res4.severity == 0.0

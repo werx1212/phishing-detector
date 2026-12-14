@@ -21,6 +21,10 @@ HOMOGLYPHS = {
     "@": "a",
     "$": "s"
 }
+KNOWN_BRANDS = ("google", "paypal", "apple", 
+                "sberbank", "tinkoff", "gosuslugi", 
+                "vk", "steam", "github")
+
 
 def normalize_url(raw_url):
 
@@ -319,3 +323,63 @@ def _decode_label(label) -> str:
             return label
 
     return label
+
+
+def check_homoglyphs(url):
+    """Ищет подмену символов в домене.
+                        
+    Args: 
+        url (str): ссылка, введённая пользователем.
+                        
+    Returns:
+        объект - CheckResult, ключ - homoglyphs.
+    """ 
+    host = extract_host(url)
+    is_it_ip = _parse_ip(host)
+    
+    if is_it_ip:
+        return CheckResult(
+            key = "homoglyphs",
+            title = "Проверка гомоглифов",
+            triggered = False,
+            severity = 0.0,
+            details = "Проверка не нужна")
+    
+    label = host.split(".")
+    find = []
+
+    for l in label:
+
+        dec = _decode_label(l)
+
+        if _mixed_scripts(dec) is True:
+            find.append(f"Найдено смешение букв в {dec}")
+            continue
+        else:
+            dec = dec.split("-")
+
+        for word in dec:
+
+            hm = replace_homoglyphs(word)
+
+            if hm in KNOWN_BRANDS:
+
+                if hm != word:
+                    find.append(f"{word} похоже на {hm}")
+
+    ff = '; '.join(find)
+
+    if find != []:
+        return CheckResult(
+            key = "homoglyphs",
+            title = "Проверка гомоглифов",
+            triggered = True,
+            severity = 1.0,
+            details = f"{ff}")
+    else:
+        return CheckResult(
+            key = "homoglyphs",
+            title = "Проверка гомоглифов",
+            triggered = False,
+            severity = 0.0,
+            details = "Подозрительные совпадения отсутствуют")
