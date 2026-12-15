@@ -402,13 +402,5 @@ def run_static_checks(url):
         5 объектов - CheckResult, ключи - `["ip_address", "url_length", 
         "hyphens", "no_https", "homoglyphs"]`.
     """ 
-    ch_r = []
-    normal = normalize_url(url)
 
-    for checks in STATIC_CHECKS:
-
-        watch = checks(normal)
-
-        ch_r.append(watch)
-
-    return ch_r
+    return [check(url) for check in STATIC_CHECKS]
