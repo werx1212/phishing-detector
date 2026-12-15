@@ -21,17 +21,18 @@ HOMOGLYPHS = {
     "@": "a",
     "$": "s"
 }
-KNOWN_BRANDS = ("google", "gmail", "youtube", "apple", "icloud", 
-                "microsoft","outlook", "office", "paypal", "amazon", 
-                "facebook", "instagram", "whatsapp", "telegram", 
-                "netflix", "steam", "steamcommunity", "yandex", "mail", 
-                "vk", "ok", "sberbank", "sber", "tinkoff", "tbank", 
-                "vtb", "alfabank", "gosuslugi", "ozon", "wildberries", 
-                "avito", "github", "binance", "coinbase")
+KNOWN_BRANDS = (
+    "google", "gmail", "youtube", "apple", "icloud", 
+    "microsoft","outlook", "office", "paypal", "amazon", 
+    "facebook", "instagram", "whatsapp", "telegram", 
+    "netflix", "steam", "steamcommunity", "yandex", "mail", 
+    "vk", "ok", "sberbank", "sber", "tinkoff", "tbank", 
+    "vtb", "alfabank", "gosuslugi", "ozon", "wildberries", 
+    "avito", "github", "binance", "coinbase"
+)
 
 
 def normalize_url(raw_url):
-
     """Делает из того, что ввёл пользователь, ссылку, которую можно разобрать.
 
     Args: 
@@ -388,8 +389,13 @@ def check_homoglyphs(url):
             severity = 0.0,
             details = "Подозрительные совпадения отсутствуют")
 
-STATIC_CHECKS = (check_ip_address, check_url_length, 
-                check_hyphens_punycode, check_https, check_homoglyphs)
+STATIC_CHECKS = (
+    check_ip_address, 
+    check_url_length, 
+    check_hyphens_punycode, 
+    check_https, 
+    check_homoglyphs
+)
 
 def run_static_checks(url):
     """Вызывает по очереди все функции из STATIC_CHECKS 
