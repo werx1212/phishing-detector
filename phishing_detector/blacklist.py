@@ -118,11 +118,11 @@ class BlacklistManager:
                 self.load(name, force=force)
             except BlacklistError as exc:
                 if log:
-                    log(f"{name}: {exc}")
+                    log(f"Список {name} недоступен — {exc}")
                 continue
             counts[name] = len(self._entries[name])
             if log:
-                log(f"{name}: загружено записей: {counts[name]}")
+                log(f"Список {name}: {counts[name]} записей")
         return counts
 
     def is_fresh(self, name):
@@ -177,6 +177,9 @@ class BlacklistManager:
             name: Название списка.
             force: Скачать заново, даже если кэш свежий.
 
+        Returns:
+            set[str]: Множество ссылок из списка.
+
         Raises:
             BlacklistError: Если скачать не удалось и кэша нет.
         """
@@ -195,6 +198,7 @@ class BlacklistManager:
             if not parts.path and not parts.query:
                 hosts.add(parts.hostname)
         self._hosts[name] = hosts
+        return urls
 
     def cache_path(self, name):
         """Возвращает путь к файлу кэша для списка.

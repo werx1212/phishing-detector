@@ -226,7 +226,7 @@ def test_update_all_log(tmp_path):
     m.cache_path("Test").write_text("https://a.com\n", encoding="utf-8")
     messages = []
     m.update_all(log=messages.append)
-    assert messages == ["Test: загружено записей: 1"]
+    assert messages == ["Список Test: 1 записей"]
 
 
 def test_update_all_no_cache(tmp_path):
