@@ -7,7 +7,7 @@
 """
 import threading
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 
 from .analyzer import analyze
 from .exceptions import PhishingDetectorError
@@ -31,15 +31,20 @@ class App(tk.Tk):
         self.url_var = tk.StringVar()
         self.result_var = tk.StringVar()
 
-        ttk.Entry(self, textvariable=self.url_var).pack(
-            fill="x", padx=10, pady=5
-        )
+        self.entry = ttk.Entry(self, textvariable=self.url_var)
+        self.entry.pack(fill="x", padx=10, pady=5)
+        self.entry.bind("<Return>", lambda e: self.check())
+        self.entry.focus_set()
         self.btn = ttk.Button(self, text="Проверить", command=self.check)
         self.btn.pack(padx=10, pady=5)
+        self.clear_btn = ttk.Button(self, text="Очистить", command=self.clear)
+        self.clear_btn.pack(padx=10, pady=5)
         ttk.Label(self, textvariable=self.result_var).pack(padx=10, pady=5)
 
         self.text = tk.Text(self, height=12)
         self.text.pack(fill="both", expand=True, padx=10, pady=5)
+        self.bind("<Escape>", lambda e: self.destroy())
+
 
     def check(self) -> None:
         """Считывает URL из поля ввода и запускает проверку в фоне.
@@ -106,6 +111,13 @@ class App(tk.Tk):
         self.result_var.set(f"Ошибка: {msg}")
         self.text.delete("1.0", "end")
         self.text.insert("1.0", msg)
+        messagebox.showerror("Ошибка", msg)
+
+    def clear(self) -> None:
+        """Очищает поле ввода, результат и детали."""
+        self.url_var.set("")
+        self.result_var.set("")
+        self.text.delete("1.0", "end")
 
 
 if __name__ == "__main__":
