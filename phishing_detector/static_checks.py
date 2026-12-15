@@ -21,6 +21,14 @@ HOMOGLYPHS = {
     "@": "a",
     "$": "s"
 }
+KNOWN_BRANDS = ("google", "gmail", "youtube", "apple", "icloud", 
+                "microsoft","outlook", "office", "paypal", "amazon", 
+                "facebook", "instagram", "whatsapp", "telegram", 
+                "netflix", "steam", "steamcommunity", "yandex", "mail", 
+                "vk", "ok", "sberbank", "sber", "tinkoff", "tbank", 
+                "vtb", "alfabank", "gosuslugi", "ozon", "wildberries", 
+                "avito", "github", "binance", "coinbase")
+
 
 def normalize_url(raw_url):
 
@@ -319,3 +327,80 @@ def _decode_label(label) -> str:
             return label
 
     return label
+
+
+def check_homoglyphs(url):
+    """Ищет подмену символов в домене.
+                        
+    Args: 
+        url (str): ссылка, введённая пользователем.
+                        
+    Returns:
+        объект - CheckResult, ключ - homoglyphs.
+    """ 
+    host = extract_host(url)
+    is_it_ip = _parse_ip(host)
+    
+    if is_it_ip:
+        return CheckResult(
+            key = "homoglyphs",
+            title = "Проверка гомоглифов",
+            triggered = False,
+            severity = 0.0,
+            details = "Проверка не нужна")
+    
+    label = host.split(".")
+    find = []
+
+    for l in label:
+
+        dec = _decode_label(l)
+
+        if _mixed_scripts(dec) is True:
+            find.append(f"Найдено смешение букв в {dec}")
+            continue
+        else:
+            dec = dec.split("-")
+
+        for word in dec:
+
+            hm = replace_homoglyphs(word)
+
+            if hm in KNOWN_BRANDS:
+
+                if hm != word:
+                    find.append(f"{word} похоже на {hm}")
+
+    ff = '; '.join(find)
+
+    if find != []:
+        return CheckResult(
+            key = "homoglyphs",
+            title = "Проверка гомоглифов",
+            triggered = True,
+            severity = 1.0,
+            details = f"{ff}")
+    else:
+        return CheckResult(
+            key = "homoglyphs",
+            title = "Проверка гомоглифов",
+            triggered = False,
+            severity = 0.0,
+            details = "Подозрительные совпадения отсутствуют")
+
+STATIC_CHECKS = (check_ip_address, check_url_length, 
+                check_hyphens_punycode, check_https, check_homoglyphs)
+
+def run_static_checks(url):
+    """Вызывает по очереди все функции из STATIC_CHECKS 
+    и возвращает список результатов.
+                            
+    Args: 
+        url (str): ссылка, введённая пользователем.
+                            
+    Returns:
+        5 объектов - CheckResult, ключи - `["ip_address", "url_length", 
+        "hyphens", "no_https", "homoglyphs"]`.
+    """ 
+
+    return [check(url) for check in STATIC_CHECKS]
