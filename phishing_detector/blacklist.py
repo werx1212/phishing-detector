@@ -102,27 +102,28 @@ class BlacklistManager:
         self._entries = {}
         self._hosts = {}
 
-    def update_all(self):
-        """Обновляет все списки и загружает их в память.
+    def update_all(self, force=False, log=None):
+        """Загружает все списки в память.
 
-        Свежий кэш не скачивается заново. Если скачать не удалось,
-        используется старый кэш; если нет и его, список пропускается.
+        Args:
+            force: Скачать все списки заново, даже свежие.
+            log: Функция, которой передаются сообщения о ходе загрузки.
 
         Returns:
-            list[str]: Сообщения о проблемах (пустой, если всё хорошо).
+            dict[str, int]: Название списка → число загруженных записей.
         """
-        errors = []
+        counts = {}
         for name in self.feeds:
-            if not self.is_fresh(name):
-                try:
-                    self.download(name)
-                except BlacklistError as exc:
-                    errors.append(str(exc))
             try:
-                self.load(name)
+                self.load(name, force=force)
             except BlacklistError as exc:
-                errors.append(str(exc))
-        return errors
+                if log:
+                    log(f"{name}: {exc}")
+                continue
+            counts[name] = len(self._entries[name])
+            if log:
+                log(f"{name}: загружено записей: {counts[name]}")
+        return counts
 
     def is_fresh(self, name):
         """Проверяет, не устарел ли кэш списка.
@@ -164,21 +165,28 @@ class BlacklistManager:
         self.cache_path(name).write_text(response.text, encoding="utf-8")
         return response.text
 
-    def load(self, name):
-        """Читает кэш списка и раскладывает ссылки по ящикам.
+    def load(self, name, force=False):
+        """Загружает список в память, при необходимости скачав его.
 
-        Записи без пути и запроса означают, что плохой весь сайт:
-        их хосты попадают в _hosts.
+        Если кэш устарел или force=True, список скачивается заново.
+        Если скачать не удалось, используется старый кэш. Записи без
+        пути и запроса означают, что плохой весь сайт: их хосты
+        попадают в _hosts.
 
         Args:
             name: Название списка.
+            force: Скачать заново, даже если кэш свежий.
 
         Raises:
-            BlacklistError: Если файла кэша нет.
+            BlacklistError: Если скачать не удалось и кэша нет.
         """
         path = self.cache_path(name)
-        if not path.is_file():
-            raise BlacklistError(f"нет кэша для списка {name}")
+        if force or not self.is_fresh(name):
+            try:
+                self.download(name)
+            except BlacklistError:
+                if not path.is_file():
+                    raise
         urls = parse_feed(path.read_text(encoding="utf-8"))
         self._entries[name] = urls
         hosts = set()
@@ -220,24 +228,30 @@ class BlacklistManager:
                 found.append(name)
         return found
 
-    def check(self, url):
+    def check(self, url, log=None):
         """Проверяет ссылку по чёрным спискам для анализатора.
+
+        Если списки ещё не загружены, сначала загружает их.
 
         Args:
             url: Ссылка для проверки.
+            log: Функция, которой передаются сообщения о ходе загрузки.
 
         Returns:
-            CheckResult: Результат критерия blacklist. Если ни один
-            список не загружен, проверка пропускается (skipped=True).
+            CheckResult: Результат критерия blacklist.
+
+        Raises:
+            BlacklistError: Если ни один список загрузить не удалось.
         """
         if not self._entries:
-            return CheckResult("blacklist", "Чёрные списки", False, 0.0,
-                               "Чёрные списки недоступны: нет сети и кэша",
-                               skipped=True)
+            self.update_all(log=log)
+        if not self._entries:
+            raise BlacklistError("чёрные списки недоступны: нет сети и кэша")
         found = self.lookup(url)
         if found:
             return CheckResult("blacklist", "Чёрные списки", True, 1.0,
-                               "Найдена в чёрных списках: "
+                               "Ссылка найдена в списках: "
                                + ", ".join(found))
         return CheckResult("blacklist", "Чёрные списки", False, 0.0,
-                           "В чёрных списках не найдена")
+                           "В списках не найдена ("
+                           + ", ".join(self._entries) + ")")
