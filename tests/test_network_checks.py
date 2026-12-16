@@ -27,7 +27,6 @@ from phishing_detector.network_checks import (
     describe_request_error,
     registered_domain,
     _issuer_name,
-    describe_request_error,
     follow_redirects,
     check_redirects,
     resolve_host,
@@ -475,39 +474,6 @@ def test_ssl_default_cert_func_invalid_certificate():
         result = check_ssl_certificate("https://example.com", now=SSL_NOW)
     assert result.severity == 1.0
     assert "expired" in result.details
-
-
-def http_error(status_code):
-    """Создаёт ``requests.HTTPError`` с ответом сервера.
-
-    Args:
-        status_code (int): Код ответа сервера.
-
-    Returns:
-        requests.HTTPError: Ошибка с поддельным ``response``.
-    """
-    response = requests.Response()
-    response.status_code = status_code
-    return requests.HTTPError(response=response)
-
-
-@pytest.mark.parametrize("exc, expected", [
-    (requests.Timeout(), "истёк тайм-аут ожидания ответа"),
-    (requests.ReadTimeout(), "истёк тайм-аут ожидания ответа"),
-    (requests.ConnectTimeout(), "истёк тайм-аут ожидания ответа"),
-    (requests.exceptions.SSLError(), "ошибка защищённого соединения"),
-    (requests.ConnectionError(), "не удалось соединиться с сервером"),
-    (http_error(404), "сервер вернул код 404"),
-    (http_error(500), "сервер вернул код 500"),
-])
-def test_describe_request_error(exc, expected):
-    """Проверяет перевод ошибок ``requests`` на русский язык.
-
-    Args:
-        exc (requests.RequestException): Ошибка библиотеки ``requests``.
-        expected (str): Ожидаемое описание.
-    """
-    assert describe_request_error(exc) == expected
 
 
 def test_describe_request_error_order_ssl_before_connection():
