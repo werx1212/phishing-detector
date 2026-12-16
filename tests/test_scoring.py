@@ -17,7 +17,7 @@ from phishing_detector.models import CheckResult
 
 
 def test_validate_weights_overrides_defaults():
-    """Проверяет замену пользовательского веса 
+    """Проверяет замену пользовательского веса
     при сохранении остальных стандартных весов."""
     res = validate_weights({"ssl": 0.5})
     assert res["ssl"] == 0.5
@@ -45,7 +45,6 @@ def test_validate_weights_rejects_bad():
 
     with pytest.raises(ConfigError):
         validate_weights({"ssl": True})
-
 
 
 def test_load_weights_default():
@@ -84,6 +83,7 @@ def test_load_weights_broken_json(tmp_path):
 
     with pytest.raises(ConfigError):
         load_weights(file)
+
 
 def test_probability_no_signals_is_zero():
     """Проверяет вероятность при отсутствии подозрительных признаков."""
@@ -166,7 +166,7 @@ def test_probability_unknown_key_raises():
 
 
 def test_contribution():
-    """Проверяет вклад сработавшего, несработавшего 
+    """Проверяет вклад сработавшего, несработавшего
     и пропущенного критерия."""
     check1 = CheckResult(
         key="ip_address",
@@ -193,7 +193,6 @@ def test_contribution():
     assert contribution(check1) == pytest.approx(0.30)
     assert contribution(check2) == 0.0
     assert contribution(check3) == 0.0
-
 
 
 def test_verdict_levels():

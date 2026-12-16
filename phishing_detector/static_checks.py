@@ -22,12 +22,12 @@ HOMOGLYPHS = {
     "$": "s"
 }
 KNOWN_BRANDS = (
-    "google", "gmail", "youtube", "apple", "icloud", 
-    "microsoft", "outlook", "office", "paypal", "amazon", 
-    "facebook", "instagram", "whatsapp", "telegram", 
-    "netflix", "steam", "steamcommunity", "yandex", "mail", 
-    "vk", "ok", "sberbank", "sber", "tinkoff", "tbank", 
-    "vtb", "alfabank", "gosuslugi", "ozon", "wildberries", 
+    "google", "gmail", "youtube", "apple", "icloud",
+    "microsoft", "outlook", "office", "paypal", "amazon",
+    "facebook", "instagram", "whatsapp", "telegram",
+    "netflix", "steam", "steamcommunity", "yandex", "mail",
+    "vk", "ok", "sberbank", "sber", "tinkoff", "tbank",
+    "vtb", "alfabank", "gosuslugi", "ozon", "wildberries",
     "avito", "github", "binance", "coinbase"
 )
 
@@ -35,7 +35,7 @@ KNOWN_BRANDS = (
 def normalize_url(raw_url):
     """Делает из того, что ввёл пользователь, ссылку, которую можно разобрать.
 
-    Args: 
+    Args:
         raw_url (str): ссылка, введённая пользователем.
 
     Returns:
@@ -54,21 +54,21 @@ def normalize_url(raw_url):
                 if symbol.isspace():
                     raise InvalidURLError("Пробел внутри")
 
-            if "://" not in raw_url:                        
+            if "://" not in raw_url:
                 raw_url = "http://" + raw_url
                 
-            return raw_url 
+            return raw_url
                                      
-        else: 
-            raise InvalidURLError("Ссылка не введена")        
-    else: 
+        else:
+            raise InvalidURLError("Ссылка не введена")
+    else:
         raise InvalidURLError("Некорректная ссылка")
 
 
 def extract_host(url) -> str:
     """Достаёт хост (домен или IP) из ссылки.
 
-    Args: 
+    Args:
         url (str): ссылка, введённая пользователем.
 
     Returns:
@@ -81,9 +81,9 @@ def extract_host(url) -> str:
         host = urlsplit(url).hostname
 
     except ValueError:
-        raise InvalidURLError("Разбор ссылки не удался") 
+        raise InvalidURLError("Разбор ссылки не удался")
 
-    if urlsplit(url).scheme not in ("http", "https"):     
+    if urlsplit(url).scheme not in ("http", "https"):
         raise InvalidURLError("Схема не https или http")
         
     if host is None:
@@ -95,11 +95,13 @@ def extract_host(url) -> str:
 def _parse_ip(host):
     """Понимает, является ли домен IP-адресом, в том числе в скрытой записи.
     
-    Args: 
+    Args:
         host (str): ссылка, введённая пользователем.
     
     Returns:
-        IPv4Address | IPv6Address | None: IPv4Address, IPv6Address или None.
+        IPv4Address или IPv6Address, если host является обычным IP;
+        IPv4Address, если это число в десятичной или hex-записи;
+        None, если это не IP
     """
     try:
         ipp = ipaddress.ip_address(host)
@@ -112,7 +114,7 @@ def _parse_ip(host):
         if host.startswith("0x"):
             ip = int(host, 16)
         else:
-            ip = int(host) 
+            ip = int(host)
 
     except ValueError:
         return None
@@ -128,7 +130,7 @@ def _parse_ip(host):
 def check_ip_address(url):
     """Проверяет наличие IP-адреса вместо домена.
         
-    Args: 
+    Args:
         url (str): ссылка, введённая пользователем.
         
     Returns:
@@ -139,25 +141,25 @@ def check_ip_address(url):
 
     if domain is None:
         return CheckResult(
-            key = "ip_address",
-            title = "IP-адрес вместо домена",
-            triggered = False,
-            severity = 0.0,
-            details = f"Используется доменное имя: {host}")
+            key="ip_address",
+            title="IP-адрес вместо домена",
+            triggered=False,
+            severity=0.0,
+            details=f"Используется доменное имя: {host}")
     
     else:
         return CheckResult(
-            key = "ip_address",
-            title = "IP-адрес вместо домена",
-            triggered = True,
-            severity = 1.0,
-            details = f"Вместо домена указан IP-адрес: {host}")
+            key="ip_address",
+            title="IP-адрес вместо домена",
+            triggered=True,
+            severity=1.0,
+            details=f"Вместо домена указан IP-адрес: {host}")
 
 
 def check_url_length(url):
     """Проверяет длину ссылки.
             
-    Args: 
+    Args:
         url (str): ссылка, введённая пользователем.
             
     Returns:
@@ -167,33 +169,33 @@ def check_url_length(url):
 
     if length > DANGEROUS_LENGTH:
         return CheckResult(
-            key = "url_length",
-            title = "Длина ссылки",
-            triggered = True,
-            severity = 1.0,
-            details = f"Длина: {length}, норма до 75")
+            key="url_length",
+            title="Длина ссылки",
+            triggered=True,
+            severity=1.0,
+            details=f"Длина: {length}, норма до 75")
     
     elif length > SUSPICIOUS_LENGTH:
         return CheckResult(
-            key = "url_length",
-            title = "Длина ссылки",
-            triggered = True,
-            severity = 0.5,
-            details = f"Длина: {length}, норма до 75")
+            key="url_length",
+            title="Длина ссылки",
+            triggered=True,
+            severity=0.5,
+            details=f"Длина: {length}, норма до 75")
     
     else:
         return CheckResult(
-            key = "url_length",
-            title = "Длина ссылки",
-            triggered = False,
-            severity = 0.0,
-            details = f"Длина: {length}, норма")
+            key="url_length",
+            title="Длина ссылки",
+            triggered=False,
+            severity=0.0,
+            details=f"Длина: {length}, норма")
 
 
 def check_hyphens_punycode(url):
     """Ищет в домене много дефисов и punycode.
                 
-    Args: 
+    Args:
         url (str): ссылка, введённая пользователем.
                 
     Returns:
@@ -217,61 +219,61 @@ def check_hyphens_punycode(url):
         found.append(f"Обнаружено большое количество дефисов: {h_count}")
         severity = max(severity, 0.7)
 
-    if severity > 0.0:        
+    if severity > 0.0:
         return CheckResult(
-            key = "hyphens",
-            title = "Дефисы и punycode",
-            triggered = True,
-            severity = severity,
-            details = ";".join(found))
+            key="hyphens",
+            title="Дефисы и punycode",
+            triggered=True,
+            severity=severity,
+            details=";".join(found))
     
     else:
         return CheckResult(
-            key = "hyphens",
-            title = "Дефисы и punycode",
-            triggered = False,
-            severity = severity,
-            details = "Ничего подозрительного не обнаружено")
+            key="hyphens",
+            title="Дефисы и punycode",
+            triggered=False,
+            severity=severity,
+            details="Ничего подозрительного не обнаружено")
 
 
 def check_https(url):
     """Предварительно проверяет, написано ли "https://".
                     
-    Args: 
+    Args:
         url (str): ссылка, введённая пользователем.
                     
     Returns:
         объект - CheckResult, ключ - no_https.
-    """ 
+    """
     extract_host(url)
     scheme = urlsplit(url).scheme
 
     if scheme != "https":
         return CheckResult(
-            key = "no_https",
-            title = "Проверка https",
-            triggered = True,
-            severity = 1.0,
-            details = f"По виду ссылки: используется {scheme}, а не https")
+            key="no_https",
+            title="Проверка https",
+            triggered=True,
+            severity=1.0,
+            details=f"По виду ссылки: используется {scheme}, а не https")
     
     else:
         return CheckResult(
-            key = "no_https",
-            title = "Проверка https",
-            triggered = False,
-            severity = 0.0,
-            details = f"По виду ссылки: используется {scheme}")
+            key="no_https",
+            title="Проверка https",
+            triggered=False,
+            severity=0.0,
+            details=f"По виду ссылки: используется {scheme}")
 
 
 def replace_homoglyphs(text) -> str:
     """Каждый символ строки заменяет по словарю HOMOGLYPHS
                         
-    Args: 
+    Args:
         text(str): строка, в которой нужно заменить символы-гомоглифы.
                         
     Returns:
         str: строка с заменёнными символами.
-    """ 
+    """
     new_text = ""
 
     for symbol in text:
@@ -288,12 +290,12 @@ def replace_homoglyphs(text) -> str:
 def _mixed_scripts(label) -> bool:
     """Проверяет, есть ли в метке и латинские, и нелатинские буквы.
                             
-    Args: 
+    Args:
         label(str): строка, в которой идет проверка букв.
                             
     Returns:
         bool: True или False.
-    """ 
+    """
     eng = False
     no_eng = False
 
@@ -304,7 +306,7 @@ def _mixed_scripts(label) -> bool:
             if symbol.isascii():
                 eng = True
                 
-            else: 
+            else:
                 no_eng = True
 
     return eng and no_eng
@@ -313,12 +315,12 @@ def _mixed_scripts(label) -> bool:
 def _decode_label(label) -> str:
     """Декодирует Punycode.
                                 
-    Args: 
+    Args:
         label(str): метка домена.
                                 
     Returns:
         str: декодированная метка или исходная, если декодирование не удалось.
-    """ 
+    """
     if label.startswith("xn--"):
 
         try:
@@ -333,61 +335,62 @@ def _decode_label(label) -> str:
 def check_homoglyphs(url):
     """Ищет подмену символов в домене.
                         
-    Args: 
+    Args:
         url (str): ссылка, введённая пользователем.
                         
     Returns:
         объект - CheckResult, ключ - homoglyphs.
-    """ 
+    """
     host = extract_host(url)
     is_it_ip = _parse_ip(host)
     
     if is_it_ip:
         return CheckResult(
-            key = "homoglyphs",
-            title = "Проверка гомоглифов",
-            triggered = False,
-            severity = 0.0,
-            details = "Проверка не нужна")
+            key="homoglyphs",
+            title="Проверка гомоглифов",
+            triggered=False,
+            severity=0.0,
+            details="Проверка не нужна")
     
     label = host.split(".")
-    find = []
+    suspicious_matches = []
 
-    for l in label:
+    for domain_label in label:
 
-        dec = _decode_label(l)
+        dec = _decode_label(domain_label)
 
-        if _mixed_scripts(dec) is True:
-            find.append(f"Найдено смешение букв в {dec}")
+        if _mixed_scripts(dec):
+            suspicious_matches.append(f"Найдено смешение букв в {dec}")
             continue
         else:
             dec = dec.split("-")
 
         for word in dec:
 
-            hm = replace_homoglyphs(word)
+            normalized_word = replace_homoglyphs(word)
 
-            if hm in KNOWN_BRANDS:
+            if normalized_word in KNOWN_BRANDS:
 
-                if hm != word:
-                    find.append(f"{word} похоже на {hm}")
+                if normalized_word != word:
+                    suspicious_matches.append(f"{word} похоже на {normalized_word}")
 
-    ff = '; '.join(find)
+    suspicious_details = '; '.join(suspicious_matches)
 
-    if find != []:
+    if suspicious_matches:
         return CheckResult(
-            key = "homoglyphs",
-            title = "Проверка гомоглифов",
-            triggered = True,
-            severity = 1.0,
-            details = f"{ff}")
+            key="homoglyphs",
+            title="Проверка гомоглифов",
+            triggered=True,
+            severity=1.0,
+            details=f"{suspicious_details}")
     else:
         return CheckResult(
-            key = "homoglyphs",
-            title = "Проверка гомоглифов",
-            triggered = False,
-            severity = 0.0,
-            details = "Подозрительные совпадения отсутствуют")
+            key="homoglyphs",
+            title="Проверка гомоглифов",
+            triggered=False,
+            severity=0.0,
+            details="Подозрительные совпадения отсутствуют")
+
 
 STATIC_CHECKS = (
     check_ip_address,
@@ -397,16 +400,16 @@ STATIC_CHECKS = (
     check_homoglyphs
 )
 
+
 def run_static_checks(url):
-    """Вызывает по очереди все функции из STATIC_CHECKS 
+    """Вызывает по очереди все функции из STATIC_CHECKS
     и возвращает список результатов.
                             
-    Args: 
+    Args:
         url (str): ссылка, введённая пользователем.
                             
     Returns:
-        5 объектов - CheckResult, ключи - ["ip_address", "url_length", 
-        "hyphens", "no_https", "homoglyphs"].
-    """ 
+        list[CheckResult]: результаты пяти статических проверок.
+    """
 
     return [check(url) for check in STATIC_CHECKS]
