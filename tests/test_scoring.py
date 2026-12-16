@@ -94,11 +94,11 @@ def test_probability_no_signals_is_zero():
 def test_probability_single_signal_equals_weight():
     """Проверяет вероятность при срабатывании одного критерия."""
     check = CheckResult(
-        key = "blacklist",
-        title = "Чёрный список",
-        triggered = True,
-        severity = 1.0,
-        details = "Ссылка найдена в чёрном списке"
+        key="blacklist",
+        title="Чёрный список",
+        triggered=True,
+        severity=1.0,
+        details="Ссылка найдена в чёрном списке"
     )
     result = compute_probability([check])
     assert result == pytest.approx(0.95)
@@ -107,18 +107,18 @@ def test_probability_single_signal_equals_weight():
 def test_probability_combines_signals():
     """Проверяет объединение двух признаков по формуле шумного ИЛИ."""
     check1 = CheckResult(
-        key = "ip_address",
-        title = "IP-адрес",
-        triggered = True,
-        severity = 1.0,
-        details = "Обнаружен IP-адрес"
+        key="ip_address",
+        title="IP-адрес",
+        triggered=True,
+        severity=1.0,
+        details="Обнаружен IP-адрес"
     )
     check2 = CheckResult(
-        key = "url_length",
-        title = "Длина ссылки",
-        triggered = True,
-        severity = 0.5,
-        details = "Ссылка длинная"
+        key="url_length",
+        title="Длина ссылки",
+        triggered=True,
+        severity=0.5,
+        details="Ссылка длинная"
     )
     results = [check1, check2]
 
@@ -133,19 +133,19 @@ def test_probability_combines_signals():
 def test_probability_ignores_skipped():
     """Проверяет, что пропущенная проверка не влияет на вероятность."""
     check1 = CheckResult(
-        key = "ip_address",
-        title = "IP-адрес",
-        triggered = True,
-        severity = 1.0,
-        details = "Обнаружен IP-адрес"
+        key="ip_address",
+        title="IP-адрес",
+        triggered=True,
+        severity=1.0,
+        details="Обнаружен IP-адрес"
     )
     check2 = CheckResult(
-        key = "ssl",
-        title = "SSL",
-        triggered = False,
-        severity = 0.0,
-        details = "Проверка пропущена",
-        skipped = True
+        key="ssl",
+        title="SSL",
+        triggered=False,
+        severity=0.0,
+        details="Проверка пропущена",
+        skipped=True
     )
     results = [check1, check2]
     res = compute_probability(results)
@@ -155,11 +155,11 @@ def test_probability_ignores_skipped():
 def test_probability_unknown_key_raises():
     """Проверяет ошибку при неизвестном критерии."""
     check = CheckResult(
-        key = "unknown",
-        title = "Неизвестный критерий",
-        triggered = True,
-        severity = 1.0,
-        details = "Неизвестная проверка"
+        key="unknown",
+        title="Неизвестный критерий",
+        triggered=True,
+        severity=1.0,
+        details="Неизвестная проверка"
     )
     with pytest.raises(ConfigError):
         compute_probability([check])
@@ -169,26 +169,26 @@ def test_contribution():
     """Проверяет вклад сработавшего, несработавшего 
     и пропущенного критерия."""
     check1 = CheckResult(
-        key = "ip_address",
-        title = "IP-адрес",
-        triggered = True,
-        severity = 0.5,
-        details = "Обнаружен IP-адрес"
+        key="ip_address",
+        title="IP-адрес",
+        triggered=True,
+        severity=0.5,
+        details="Обнаружен IP-адрес"
     )
     check2 = CheckResult(
-        key = "url_length",
-        title = "Длина ссылки",
-        triggered = False,
-        severity = 0.0,
-        details = "Длина нормальная"
+        key="url_length",
+        title="Длина ссылки",
+        triggered=False,
+        severity=0.0,
+        details="Длина нормальная"
     )
     check3 = CheckResult(
-        key = "ssl",
-        title = "SSL",
-        triggered = False,
-        severity = 0.0,
-        details = "Проверка пропущена",
-        skipped = True
+        key="ssl",
+        title="SSL",
+        triggered=False,
+        severity=0.0,
+        details="Проверка пропущена",
+        skipped=True
     )
     assert contribution(check1) == pytest.approx(0.30)
     assert contribution(check2) == 0.0

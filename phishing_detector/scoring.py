@@ -3,19 +3,28 @@
 Владелец: Участник 1. ТЗ: ТЗ/Участник 1 — static_checks, scoring.md
 """
 
+"""Формула «шумного ИЛИ»
+
+P = 1 - (1 - (w1 * s1)) * (1 - (w2 * s2)) * ... * (1 - (wn * sn))
+
+'w' — вес критерия, 's' — severity. 
+Учитываются только сработавшие и не пропущенные. 
+Каждый множитель от 0 до 1, поэтому P никогда не выйдет за 100 %. 
+Смысл: «вероятность, что ни один признак не врёт», вычтенная из единицы.
+"""
 import json
 from pathlib import Path
 from phishing_detector.exceptions import ConfigError
 
 DEFAULT_WEIGHTS = {
     "ip_address": 0.60,
-    "url_length": 0.20, 
-    "hyphens": 0.35, 
-    "no_https": 0.25, 
-    "homoglyphs": 0.75, 
-    "whois": 0.45, 
-    "ssl": 0.30, 
-    "redirects": 0.30, 
+    "url_length": 0.20,
+    "hyphens": 0.35,
+    "no_https": 0.25,
+    "homoglyphs": 0.75,
+    "whois": 0.45,
+    "ssl": 0.30,
+    "redirects": 0.30,
     "blacklist": 0.95
 }
 VERDICTS = (
@@ -33,8 +42,8 @@ def validate_weights(weights):
         weights (dict): словарь с пользовательскими изменениями весов.
     
     Returns:
-        dict[str, float]: словарь с str и float элементами.
-
+        dict[str, float]: таблица: значения по умолчанию,
+        дополненные переданными весами.
     Raises:
         ConfigError: словарь или его содержимое некорректны.
     """
@@ -43,19 +52,18 @@ def validate_weights(weights):
 
     result = DEFAULT_WEIGHTS.copy()
 
-    for keys, values in weights.items():
+    for key, value in weights.items():
 
-        if keys not in result.keys():
-            raise ConfigError(f"Неизвестный критерий в весах: {keys}")
+        if key not in result:
+            raise ConfigError(f"Неизвестный критерий в весах: {key}")
 
-        if not isinstance(values, (float, int)) or isinstance(values, bool):
-            raise ConfigError(f"Значение критерия {keys} не число")
+        if not isinstance(value, (float, int)) or isinstance(value, bool):
+            raise ConfigError(f"Значение критерия {key} не число")
         
-        elif values < 0 or values > 1:
-            raise ConfigError(f"Значение критерия {keys} за пределами границы")
+        if not 0.0 <= value <= 1.0:
+            raise ConfigError(f"Значение критерия {key} за пределами границы")
         
-        else:
-            result[keys] = float(values)
+        result[key] = float(value)
 
     return result
 
@@ -64,8 +72,8 @@ def load_weights(path=None):
     """Загружает веса критериев из JSON-файла.
 
     Args:
-        path (str | pathlib.Path, optional): путь к файлу, если не задан,
-        возвращаются веса по умолчанию.
+        path (str | pathlib.Path, optional): путь к файлу, 
+        если не задан, возвращаются веса по умолчанию.
 
     Returns:
         dict[str, float]: таблица весов.
@@ -80,7 +88,7 @@ def load_weights(path=None):
     try:
         text = Path(path).read_text(encoding="utf-8")
 
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise ConfigError(f"Не удалось прочитать файл весов: {exc}") from exc
     
     try:
@@ -96,8 +104,8 @@ def compute_probability(results, weights=None):
     """Вычисляет вероятность того, что ссылка фишинговая.
 
     Args:
-        results (list): результаты проверок.
-        weights (dict): таблица весов.
+        results (list[CheckResult]): результаты проверок.
+        weights (dict, optional): таблица весов.
 
     Returns:
         float: вероятность от 0.0 до 1.0.
@@ -105,7 +113,9 @@ def compute_probability(results, weights=None):
     Raises:
         ConfigError: для критерия нет веса.
     """
-    weights = weights or DEFAULT_WEIGHTS
+    if weights is None:
+        weights = DEFAULT_WEIGHTS
+
     safe_part = 1.0
 
     for result in results:
@@ -126,19 +136,22 @@ def contribution(result, weights=None):
     """Вычисляет вклад одного критерия в итоговую оценку.
 
     Args:
-        result (CheckResult): результат проверки.
-        weights (dict): таблица весов.
+        result (list[CheckResult]): результат проверки.
+        weights (dict, optional): таблица весов.
 
     Returns:
         float: произведение веса на силу признака (0, если признак
         не сработал или проверка пропущена).
     """
-    weights = weights or DEFAULT_WEIGHTS
-
+    if weights is None:
+        weights = DEFAULT_WEIGHTS
+    
     if result.skipped or not result.triggered:
         return 0.0
-    
-    return weights.get(result.key, 0.0) * result.severity
+
+    severity = min(max(result.severity, 0.0), 1.0)
+
+    return weights.get(result.key, 0.0) * severity
 
 
 def verdict(probability):
@@ -161,5 +174,3 @@ def verdict(probability):
 
         if probability >= threshold:
             return level, text
-        
-    return VERDICTS[-1][1], VERDICTS[-1][2]

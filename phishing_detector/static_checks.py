@@ -8,7 +8,7 @@ from phishing_detector.exceptions import InvalidURLError
 from phishing_detector.models import CheckResult
 
 SUSPICIOUS_LENGTH = 75
-DANGEROUS_LENGTH = 100 
+DANGEROUS_LENGTH = 100
 MAX_HYPHENS = 3
 HOMOGLYPHS = {
     "0": "o",
@@ -23,7 +23,7 @@ HOMOGLYPHS = {
 }
 KNOWN_BRANDS = (
     "google", "gmail", "youtube", "apple", "icloud", 
-    "microsoft","outlook", "office", "paypal", "amazon", 
+    "microsoft", "outlook", "office", "paypal", "amazon", 
     "facebook", "instagram", "whatsapp", "telegram", 
     "netflix", "steam", "steamcommunity", "yandex", "mail", 
     "vk", "ok", "sberbank", "sber", "tinkoff", "tbank", 
@@ -390,10 +390,10 @@ def check_homoglyphs(url):
             details = "Подозрительные совпадения отсутствуют")
 
 STATIC_CHECKS = (
-    check_ip_address, 
-    check_url_length, 
-    check_hyphens_punycode, 
-    check_https, 
+    check_ip_address,
+    check_url_length,
+    check_hyphens_punycode,
+    check_https,
     check_homoglyphs
 )
 
@@ -405,8 +405,8 @@ def run_static_checks(url):
         url (str): ссылка, введённая пользователем.
                             
     Returns:
-        5 объектов - CheckResult, ключи - `["ip_address", "url_length", 
-        "hyphens", "no_https", "homoglyphs"]`.
+        5 объектов - CheckResult, ключи - ["ip_address", "url_length", 
+        "hyphens", "no_https", "homoglyphs"].
     """ 
 
     return [check(url) for check in STATIC_CHECKS]
