@@ -353,14 +353,14 @@ def check_homoglyphs(url):
             details="Проверка не нужна")
     
     label = host.split(".")
-    suspicious_matches = []
+    susp_matches = []
 
     for domain_label in label:
 
         dec = _decode_label(domain_label)
 
         if _mixed_scripts(dec):
-            suspicious_matches.append(f"Найдено смешение букв в {dec}")
+            susp_matches.append(f"Найдено смешение букв в {dec}")
             continue
         else:
             dec = dec.split("-")
@@ -372,11 +372,11 @@ def check_homoglyphs(url):
             if normalized_word in KNOWN_BRANDS:
 
                 if normalized_word != word:
-                    suspicious_matches.append(f"{word} похоже на {normalized_word}")
+                    susp_matches.append(f"{word} похоже на {normalized_word}")
 
-    suspicious_details = '; '.join(suspicious_matches)
+    suspicious_details = '; '.join(susp_matches)
 
-    if suspicious_matches:
+    if susp_matches:
         return CheckResult(
             key="homoglyphs",
             title="Проверка гомоглифов",
