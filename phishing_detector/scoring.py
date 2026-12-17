@@ -166,10 +166,10 @@ def verdict(probability):
             "caution", "safe") и текст для пользователя.
 
     Raises:
-        ValueError: вероятность вне диапазона [0, 1].
+        ConfigError: вероятность вне диапазона [0, 1].
     """
     if not 0.0 <= probability <= 1.0:
-        raise ValueError(f"Вероятность вне диапазона: {probability}")
+        raise ConfigError(f"Вероятность вне диапазона: {probability}")
     
     for threshold, level, text in VERDICTS:
 

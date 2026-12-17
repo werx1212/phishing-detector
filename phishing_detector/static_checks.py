@@ -80,8 +80,8 @@ def extract_host(url) -> str:
     try:
         host = urlsplit(url).hostname
 
-    except ValueError:
-        raise InvalidURLError("Разбор ссылки не удался")
+    except ValueError as exc:
+        raise InvalidURLError("Разбор ссылки не удался") from exc
 
     if urlsplit(url).scheme not in ("http", "https"):
         raise InvalidURLError("Схема не https или http")
