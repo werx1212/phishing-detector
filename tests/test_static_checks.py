@@ -171,7 +171,10 @@ def test_check_ip_address_not_found():
 
 def test_check_url_length_more_than_100():
     """Проверяет, что длина ссылки > 100."""
-    res = check_url_length("http://example.com/oioioi6752dynastyprivethelloworldourprojectthebestlllallallallallallallallallallalll")
+    res = check_url_length(
+    "http://example.com/oioioi6752dynastyprivethelloworld"
+    "ourprojectthebestlllallallallallallallallallallalll"
+)
     assert res.key == "url_length"
     assert res.triggered is True
     assert res.severity == 1.0
