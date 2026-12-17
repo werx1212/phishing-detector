@@ -210,8 +210,8 @@ def test_verdict_levels():
 
 def test_verdict_out_of_range():
     """Проверяет ошибку при вероятности за пределами от 0 до 1."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ConfigError):
         verdict(-0.1)
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ConfigError):
         verdict(1.5)
