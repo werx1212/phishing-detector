@@ -5,120 +5,152 @@
 
 Владелец: Участник 4. ТЗ: ТЗ/Участник 4 — gui, main, запуск.md
 """
+
+import queue
+import sys
 import threading
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk
 
-from .analyzer import analyze
 from .exceptions import PhishingDetectorError
+from .main import status_text
 
-#: Порог вероятности, при котором ссылка считается фишинговой.
-THRESHOLD = 0.7
+POLL_MS = 100
+
+LEVEL_COLORS = {
+    "safe": "#0a7a2f",
+    "caution": "#b26a00",
+    "warning": "#d97700",
+    "danger": "#b00020",
+    "suspicious": "#d97700",
+    "dangerous": "#b00020",
+}
 
 
-class App(tk.Tk):
-    """Главное окно приложения для проверки ссылок.
+class DetectorApp:
+    """Главное окно приложения."""
 
-    Наследуется от tkinter.Tk и управляет жизненным циклом интерфейса.
-    """
+    def __init__(self, root: tk.Tk, analyzer):
+        self.root = root
+        self.analyzer = analyzer
+        self.queue = queue.Queue()
+        self.root.title("Детектор фишинговых ссылок")
+        self.root.geometry("700x500")
+        self.build_input()
+        self.build_result()
+        self.build_table()
+        self.build_log()
+        self.root.after(POLL_MS, self.poll_events)
 
-    def __init__(self) -> None:
-        """Инициализирует окно и создает все элементы интерфейса."""
-        super().__init__()
-        self.title("Детектор фишинга")
-        self.geometry("600x400")
-
+    def build_input(self) -> None:
         self.url_var = tk.StringVar()
-        self.result_var = tk.StringVar()
+        frame = ttk.Frame(self.root, padding=8)
+        frame.pack(fill="x")
+        ttk.Entry(frame, textvariable=self.url_var).pack(fill="x", pady=(0, 6))
+        self.check_btn = ttk.Button(frame, text="Проверить", command=self.start_check)
+        self.check_btn.pack(anchor="w")
 
-        self.entry = ttk.Entry(self, textvariable=self.url_var)
-        self.entry.pack(fill="x", padx=10, pady=5)
-        self.entry.bind("<Return>", lambda e: self.check())
-        self.entry.focus_set()
-        self.btn = ttk.Button(self, text="Проверить", command=self.check)
-        self.btn.pack(padx=10, pady=5)
-        self.clear_btn = ttk.Button(self, text="Очистить", command=self.clear)
-        self.clear_btn.pack(padx=10, pady=5)
-        ttk.Label(self, textvariable=self.result_var).pack(padx=10, pady=5)
+    def build_result(self) -> None:
+        self.result_var = tk.StringVar(value="Готово к проверке")
+        self.result_label = ttk.Label(
+            self.root, textvariable=self.result_var, font=("TkDefaultFont", 11, "bold")
+        )
+        self.result_label.pack(anchor="w", padx=8, pady=4)
 
-        self.text = tk.Text(self, height=12)
-        self.text.pack(fill="both", expand=True, padx=10, pady=5)
-        self.bind("<Escape>", lambda e: self.destroy())
+    def build_table(self) -> None:
+        self.table = ttk.Treeview(
+            self.root, columns=("status", "title", "details"), show="headings", height=10
+        )
+        self.table.heading("status", text="Статус")
+        self.table.heading("title", text="Проверка")
+        self.table.heading("details", text="Пояснение")
+        self.table.pack(fill="both", expand=True, padx=8, pady=4)
 
+    def build_log(self) -> None:
+        self.log_text = tk.Text(self.root, height=8, state="disabled", wrap="word")
+        self.log_text.pack(fill="both", expand=False, padx=8, pady=(0, 8))
 
-    def check(self) -> None:
-        """Считывает URL из поля ввода и запускает проверку в фоне.
+    def append_log(self, message: str) -> None:
+        self.log_text.config(state="normal")
+        self.log_text.insert("end", f"{message}\n")
+        self.log_text.see("end")
+        self.log_text.config(state="disabled")
 
-        Если поле пустое, метод завершается без действий.
-        """
+    def set_busy(self, busy: bool) -> None:
+        self.check_btn.config(state="disabled" if busy else "normal")
+
+    def queue_log(self, message: str) -> None:
+        self.queue.put(("log", message))
+
+    def poll_events(self) -> None:
+        while True:
+            try:
+                kind, payload = self.queue.get_nowait()
+            except queue.Empty:
+                break
+            if kind == "log":
+                self.append_log(payload)
+            elif kind == "report":
+                self.show_report(payload)
+            elif kind == "error":
+                self.set_busy(False)
+                self.result_var.set(f"Ошибка: {payload}")
+                self.result_label.config(foreground=LEVEL_COLORS["danger"])
+        self.root.after(POLL_MS, self.poll_events)
+
+    def start_check(self) -> None:
         url = self.url_var.get().strip()
         if not url:
+            self.append_log("Введите ссылку")
             return
-
-        self.btn.config(state="disabled")
+        self.set_busy(True)
         self.result_var.set("Проверка...")
-        self.text.delete("1.0", "end")
+        self.result_label.config(foreground="gray")
+        for row in self.table.get_children():
+            self.table.delete(row)
+        threading.Thread(target=self.run_check, args=(url,), daemon=True).start()
 
-        threading.Thread(target=self.run, args=(url,), daemon=True).start()
-
-    def run(self, url: str) -> None:
-        """Выполняет анализ ссылки в фоновом потоке.
-
-        Args:
-            url (str): Проверяемая ссылка.
-        """
+    def run_check(self, url: str) -> None:
         try:
-            report = analyze(url)
-            text = f"Вероятность: {report.probability:.0%}\n"
-            for c in report.checks:
-                if c.skipped:
-                    mark = "SKIP"
-                elif c.triggered:
-                    mark = "RISK"
-                else:
-                    mark = "OK"
-                text += f"[{mark}] {c.title}: {c.details}\n"
+            report = self.analyzer.analyze(url, log=self.queue_log)
+            self.queue.put(("report", report))
+        except PhishingDetectorError as exc:
+            self.queue.put(("error", str(exc)))
+        except Exception as exc:
+            self.queue.put(("error", f"Неожиданная ошибка: {exc}"))
 
-            self.after(0, self.show, report.probability, text)
-        except PhishingDetectorError as e:
-            self.after(0, self.show_error, str(e))
-        except Exception as e:
-            self.after(0, self.show_error, f"Ошибка: {e}")
+    def start_update(self) -> None:
+        threading.Thread(target=self.run_update, daemon=True).start()
 
-    def show(self, probability: float, text: str) -> None:
-        """Отображает результаты проверки в интерфейсе.
+    def run_update(self) -> None:
+        updater = getattr(self.analyzer, "update_blacklists", None)
+        if updater is None:
+            self.queue_log("Обновление списков не поддерживается")
+            return
+        try:
+            updater()
+            self.queue_log("Чёрные списки обновлены")
+        except PhishingDetectorError as exc:
+            self.queue.put(("error", str(exc)))
 
-        Args:
-            probability (float): Вероятность фишинга от 0.0 до 1.0.
-            text (str): Текст с результатами всех проверок.
-        """
-        self.btn.config(state="normal")
-        if probability >= THRESHOLD:
-            self.result_var.set(f"Фишинг — {probability:.0%}")
-        else:
-            self.result_var.set(f"Похоже на легитимную — {probability:.0%}")
-
-        self.text.delete("1.0", "end")
-        self.text.insert("1.0", text)
-
-    def show_error(self, msg: str) -> None:
-        """Показывает сообщение об ошибке в интерфейсе.
-
-        Args:
-            msg (str): Текст ошибки для вывода.
-        """
-        self.btn.config(state="normal")
-        self.result_var.set(f"Ошибка: {msg}")
-        self.text.delete("1.0", "end")
-        self.text.insert("1.0", msg)
-        messagebox.showerror("Ошибка", msg)
-
-    def clear(self) -> None:
-        """Очищает поле ввода, результат и детали."""
-        self.url_var.set("")
-        self.result_var.set("")
-        self.text.delete("1.0", "end")
+    def show_report(self, report) -> None:
+        self.set_busy(False)
+        self.result_var.set(f"{report.summary} — {report.probability:.0%}")
+        color = LEVEL_COLORS.get(report.level, "#333333")
+        self.result_label.config(foreground=color)
+        for item in report.results:
+            self.table.insert(
+                "", "end",
+                values=(status_text(item), item.title, item.details),
+            )
 
 
-if __name__ == "__main__":
-    App().mainloop()
+def run_gui(analyzer) -> None:
+    """Запускает графический интерфейс."""
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        print(f"Окно не открылось: {exc}", file=sys.stderr)
+        return
+    DetectorApp(root, analyzer)
+    root.mainloop()

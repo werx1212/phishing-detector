@@ -1,36 +1,87 @@
 # Детектор фишинговых ссылок
 
-Оценивает вероятность того, что ссылка фишинговая: статические проверки текста ссылки, WHOIS, SSL-сертификат, переадресации, фактическая проверка HTTPS и открытые чёрные списки.
-
-> Проект в разработке. Подробное описание будет дописано Участником 4.
+Программа оценивает вероятность того, что ссылка является фишинговой.
+Выполняются статические проверки URL, WHOIS, SSL-сертификат, переадресации,
+фактическая проверка HTTPS и сверка с открытыми чёрными списками.
 
 ## Установка
 
-```
+```bash
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+source .venv/bin/activate        # Windows cmd: .venv\Scripts\activate
+                                 # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-## Запуск тестов
+## Запуск
 
+### Графический интерфейс (GUI)
+
+```bash
+python -m phishing_detector
 ```
+
+Если не передать URL, программа запускает графическое окно.
+
+### Командная строка (CLI)
+
+```bash
+python -m phishing_detector https://example.com
+```
+
+Доступные параметры:
+
+- `--cache-dir` — каталог кэша чёрных списков;
+- `--log-file` — файл для записи логов;
+- `--weights` — путь к JSON-файлу весов критериев;
+- `--timeout` — таймаут сетевых запросов в секундах;
+- `--cache-ttl` — время жизни кэша в секундах;
+- `--offline` — отключить сетевые проверки;
+- `--no-blacklist` — отключить проверку по чёрным спискам.
+
+Коды возврата CLI:
+
+| Код | Значение |
+|-----|----------|
+| 0 | ссылка чистая (safe / caution) |
+| 2 | ссылка подозрительная или опасная (warning / danger) |
+| 1 | ошибка (некорректный URL, ошибка конфигурации, OSError, Ctrl+C) |
+
+## Тестирование
+
+```bash
 pytest
 ```
 
-## Кто за что отвечает
+## Документация (Sphinx)
 
-| Участник | Файлы |
-|---|---|
-| 1 | `static_checks.py`, `scoring.py` + тесты |
-| 2 | репозиторий, `models.py`, `exceptions.py`, служебные файлы, `network_checks.py` + тесты |
-| 3 | `blacklist.py`, `analyzer.py` + тесты |
-| 4 | `gui.py`, `main.py`, `__main__.py`, корневой `main.py`, README, Sphinx + тесты |
+```bash
+pip install sphinx sphinx-rtd-theme
+sphinx-apidoc -o docs/source phishing_detector -f
+sphinx-build -b html docs/source docs/build/html
+```
 
-## Правила работы
+После сборки открыть `docs/build/html/index.html`.
 
-1. В `main` напрямую не пушим. У каждого своя ветка: `static`, `network`, `blacklist`, `gui`.
-2. Изменения попадают в `main` только через Pull Request.
-3. Перед PR у себя проходит `pytest`.
-4. Поля `CheckResult` (`models.py`) и названия исключений (`exceptions.py`) — общий контракт. Не меняем без согласования в чате.
-5. Перед началом работы: `git pull origin main`, затем слить `main` в свою ветку.
+## Структура проекта
+
+- `phishing_detector/gui.py` — графический интерфейс Tkinter, очередь событий и фоновый поток;
+- `phishing_detector/main.py` — CLI, разбор аргументов, логирование, `status_text`;
+- `phishing_detector/__main__.py` — запуск через `python -m phishing_detector`;
+- `phishing_detector/analyzer.py` — `Analyzer`, `AnalysisReport` и запуск всех проверок;
+- `phishing_detector/static_checks.py` — статические проверки URL;
+- `phishing_detector/network_checks.py` — WHOIS, SSL, переадресации, HTTPS;
+- `phishing_detector/blacklist.py` — работа с чёрными списками;
+- `phishing_detector/scoring.py` — веса критериев, расчёт вероятности и вердикт;
+- `phishing_detector/models.py` — структура `CheckResult`;
+- `phishing_detector/exceptions.py` — исключения проекта;
+- `main.py` — корневая точка входа;
+- `tests/` — тесты;
+- `docs/` — документация Sphinx.
+
+## Роли участников
+
+- Участник 1 — статические проверки и скоринг;
+- Участник 2 — модели данных, исключения, сетевые проверки;
+- Участник 3 — чёрные списки и анализатор;
+- Участник 4 — GUI, CLI, точки входа, README, Sphinx и тесты.
