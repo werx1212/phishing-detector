@@ -187,7 +187,7 @@ def fetch_certificate(host, port=443, timeout=5.0):
                 return tls.getpeercert()
     except ssl.SSLCertVerificationError:
         raise
-    except (OSError, ssl.SSLError) as exc:
+    except (OSError, ssl.SSLError, UnicodeError) as exc:
         reason = getattr(exc, "strerror", None) or type(exc).__name__
         raise NetworkCheckError(f"не удалось подключиться к {host}:{port} по HTTPS ({reason})") from exc
 
