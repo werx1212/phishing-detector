@@ -291,3 +291,20 @@ def test_check_no_lists(tmp_path):
     m = BlacklistManager(tmp_path, feeds=BAD_FEEDS)
     with raises(BlacklistError):
         m.check("https://evil.com")
+
+
+def test_download_cannot_save(tmp_path):
+    """Проверяет, что при недоступной папке кэша будет BlacklistError."""
+    not_a_folder = tmp_path / "file.txt"
+    not_a_folder.write_text("", encoding="utf-8")
+    m = BlacklistManager(not_a_folder, session=SimpleNamespace(get=good_get))
+    with raises(BlacklistError):
+        m.download("OpenPhish")
+
+
+def test_load_broken_cache(tmp_path):
+    """Проверяет, что испорченный файл кэша даёт BlacklistError."""
+    m = BlacklistManager(tmp_path, feeds=BAD_FEEDS)
+    m.cache_path("Test").write_bytes(b"\xff\xfe\x00")
+    with raises(BlacklistError):
+        m.load("Test")
