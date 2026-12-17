@@ -151,7 +151,8 @@ class BlacklistManager:
             str: Текст скачанного списка.
 
         Raises:
-            BlacklistError: Если скачать список не удалось.
+            BlacklistError: Если скачать список не удалось или не
+                удалось сохранить его в кэш.
         """
         url = self.feeds[name]
         try:
@@ -161,8 +162,13 @@ class BlacklistManager:
             raise BlacklistError(
                 f"не удалось скачать {name}: {describe_request_error(exc)}"
             ) from exc
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
-        self.cache_path(name).write_text(response.text, encoding="utf-8")
+        try:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            self.cache_path(name).write_text(response.text, encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise BlacklistError(
+                f"не удалось сохранить список {name}: {exc}"
+            ) from exc
         return response.text
 
     def load(self, name, force=False):
@@ -181,7 +187,8 @@ class BlacklistManager:
             set[str]: Множество ссылок из списка.
 
         Raises:
-            BlacklistError: Если скачать не удалось и кэша нет.
+            BlacklistError: Если скачать не удалось и кэша нет, или
+                файл кэша не удалось прочитать.
         """
         path = self.cache_path(name)
         if force or not self.is_fresh(name):
@@ -190,7 +197,13 @@ class BlacklistManager:
             except BlacklistError:
                 if not path.is_file():
                     raise
-        urls = parse_feed(path.read_text(encoding="utf-8"))
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise BlacklistError(
+                f"не удалось прочитать кэш списка {name}: {exc}"
+            ) from exc
+        urls = parse_feed(text)
         self._entries[name] = urls
         hosts = set()
         for url in urls:
