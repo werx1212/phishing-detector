@@ -986,3 +986,8 @@ def test_https_support_default_functions():
     resolver.assert_called_once_with("example.com")
     cert_func.assert_called_once_with("example.com")
     redirect_func.assert_called_once_with("https://example.com")
+
+
+def test_follow_redirects_too_long_host():
+    with pytest.raises(NetworkCheckError):
+        follow_redirects("http://" + "a" * 70 + ".com")

@@ -8,6 +8,7 @@
 
 import socket
 import ssl
+from urllib3.exceptions import LocationParseError
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
@@ -308,6 +309,9 @@ def follow_redirects(url, timeout=5.0, session=None):
     except requests.RequestException as exc:
         raise NetworkCheckError(
             f"сайт не ответил: {describe_request_error(exc)}") from exc
+    except (LocationParseError, UnicodeError) as exc:
+        raise NetworkCheckError(
+            f"некорректный адрес: {type(exc).__name__}") from exc
     return [item.url for item in response.history] + [response.url]
 
 
