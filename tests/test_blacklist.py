@@ -76,8 +76,8 @@ def test_canonical_url_ipv6():
 def test_parse_feed_skip_comments():
     """Проверяет, что комментарий и пустая строка пропускаются."""
     result = parse_feed("# comment\nhttps://evil.com/login\n"
-                        "\nhttp://bad-site.net/\n")
-    assert result == {"https://evil.com/login", "http://bad-site.net"}
+                        "\nhttp://bad-ilya-site.net/\n")
+    assert result == {"https://evil.com/login", "http://bad-ilya-site.net"}
 
 
 def test_parse_feed_duplicates():
@@ -110,7 +110,7 @@ def no_error():
 
 def good_get(url, timeout):
     """Поддельный сайт, который присылает одну ссылку."""
-    return SimpleNamespace(text="https://evil.com\n",
+    return SimpleNamespace(text="https://evil-ulyana.com\n",
                            raise_for_status=no_error)
 
 
@@ -164,7 +164,7 @@ def test_download(tmp_path):
     m = BlacklistManager(tmp_path, session=SimpleNamespace(get=good_get))
     m.download("OpenPhish")
     result = m.cache_path("OpenPhish").read_text(encoding="utf-8")
-    assert result == "https://evil.com\n"
+    assert result == "https://evil-ulyana.com\n"
 
 
 def test_download_no_network(tmp_path):
@@ -177,31 +177,32 @@ def test_download_no_network(tmp_path):
 def test_load(tmp_path):
     """Проверяет, что ссылки из свежего кэша попадают в _entries."""
     m = BlacklistManager(tmp_path)
-    m.cache_path("OpenPhish").write_text("https://evil.com/login\n",
+    m.cache_path("OpenPhish").write_text("https://evil-ulyana.com/login\n",
                                          encoding="utf-8")
     m.load("OpenPhish")
     result = m._entries["OpenPhish"]
-    assert result == {"https://evil.com/login"}
+    assert result == {"https://evil-ulyana.com/login"}
 
 
 def test_load_hosts(tmp_path):
     """Проверяет, что в _hosts попадает только сайт без пути."""
     m = BlacklistManager(tmp_path)
-    m.cache_path("OpenPhish").write_text("https://evil.com/login\n"
-                                         "https://bad.com/\n",
+    m.cache_path("OpenPhish").write_text("https://evilverity.com/login\n"
+                                         "https://zloi-verity.com/\n",
                                          encoding="utf-8")
     m.load("OpenPhish")
     result = m._hosts["OpenPhish"]
-    assert result == {"bad.com"}
+    assert result == {"zloi-verity.com"}
 
 
 def test_load_force_old_cache(tmp_path):
     """Проверяет, что при force и ошибке скачивания берётся кэш."""
     m = BlacklistManager(tmp_path, feeds=BAD_FEEDS)
-    m.cache_path("Test").write_text("https://old.com\n", encoding="utf-8")
+    m.cache_path("Test").write_text("https://ilya-boss.com\n",
+                                    encoding="utf-8")
     m.load("Test", force=True)
     result = m._entries["Test"]
-    assert result == {"https://old.com"}
+    assert result == {"https://ilya-boss.com"}
 
 
 def test_load_no_cache(tmp_path):
@@ -214,7 +215,8 @@ def test_load_no_cache(tmp_path):
 def test_update_all(tmp_path):
     """Проверяет, что update_all возвращает число записей в списке."""
     m = BlacklistManager(tmp_path, feeds=BAD_FEEDS)
-    m.cache_path("Test").write_text("https://a.com\nhttps://b.com\n",
+    m.cache_path("Test").write_text("https://ilya-boss.com\n"
+                                    "https://verity.com\n",
                                     encoding="utf-8")
     result = m.update_all()
     assert result == {"Test": 2}
@@ -223,7 +225,8 @@ def test_update_all(tmp_path):
 def test_update_all_log(tmp_path):
     """Проверяет, что ход загрузки сообщается в log."""
     m = BlacklistManager(tmp_path, feeds=BAD_FEEDS)
-    m.cache_path("Test").write_text("https://a.com\n", encoding="utf-8")
+    m.cache_path("Test").write_text("https://ilya-boss.com\n",
+                                    encoding="utf-8")
     messages = []
     m.update_all(log=messages.append)
     assert messages == ["Список Test: 1 записей"]
@@ -241,38 +244,39 @@ def test_update_all_no_cache(tmp_path):
 def test_lookup_found(tmp_path):
     """Проверяет, что ссылка находится в списке, где она есть."""
     m = BlacklistManager(tmp_path)
-    m.cache_path("OpenPhish").write_text("https://evil.com/login\n",
+    m.cache_path("OpenPhish").write_text("https://evil-ulyana.com/login\n",
                                          encoding="utf-8")
     m.load("OpenPhish")
-    result = m.lookup("HTTPS://Evil.com/login/")
+    result = m.lookup("HTTPS://Evil-Ulyana.com/login/")
     assert result == ["OpenPhish"]
 
 
 def test_lookup_whole_site(tmp_path):
     """Проверяет, что любая страница плохого сайта находится."""
     m = BlacklistManager(tmp_path)
-    m.cache_path("OpenPhish").write_text("https://bad.com\n",
+    m.cache_path("OpenPhish").write_text("https://zloi-verity.com\n",
                                          encoding="utf-8")
     m.load("OpenPhish")
-    result = m.lookup("https://bad.com/any/page")
+    result = m.lookup("https://zloi-verity.com/any/page")
     assert result == ["OpenPhish"]
 
 
 def test_lookup_not_found(tmp_path):
     """Проверяет, что чистая ссылка нигде не находится."""
     m = BlacklistManager(tmp_path)
-    m.cache_path("OpenPhish").write_text("https://evil.com/login\n",
+    m.cache_path("OpenPhish").write_text("https://evil-ulyana.com/login\n",
                                          encoding="utf-8")
     m.load("OpenPhish")
-    result = m.lookup("https://evil.com/other")
+    result = m.lookup("https://evil-ulyana.com/other")
     assert result == []
 
 
 def test_check_found(tmp_path):
     """Проверяет, что найденная ссылка даёт triggered=True."""
     m = BlacklistManager(tmp_path, feeds=BAD_FEEDS)
-    m.cache_path("Test").write_text("https://evil.com\n", encoding="utf-8")
-    result = m.check("https://evil.com")
+    m.cache_path("Test").write_text("https://evil-ulyana.com\n",
+                                    encoding="utf-8")
+    result = m.check("https://evil-ulyana.com")
     assert result.triggered is True
     assert result.details == "Ссылка найдена в списках: Test"
 
@@ -280,8 +284,9 @@ def test_check_found(tmp_path):
 def test_check_not_found(tmp_path):
     """Проверяет, что чистая ссылка даёт triggered=False."""
     m = BlacklistManager(tmp_path, feeds=BAD_FEEDS)
-    m.cache_path("Test").write_text("https://evil.com\n", encoding="utf-8")
-    result = m.check("https://good.com")
+    m.cache_path("Test").write_text("https://evil-ulyana.com\n",
+                                    encoding="utf-8")
+    result = m.check("https://verity.com")
     assert result.triggered is False
     assert result.details == "В списках не найдена (Test)"
 
@@ -290,7 +295,7 @@ def test_check_no_lists(tmp_path):
     """Проверяет, что без загруженных списков будет ошибка."""
     m = BlacklistManager(tmp_path, feeds=BAD_FEEDS)
     with raises(BlacklistError):
-        m.check("https://evil.com")
+        m.check("https://evil-ulyana.com")
 
 
 def test_download_cannot_save(tmp_path):
