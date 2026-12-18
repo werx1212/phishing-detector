@@ -5,9 +5,8 @@
 
 import io
 from unittest.mock import patch
-
 import pytest
-import tkinter as tk
+tk = pytest.importorskip("tkinter")
 
 from phishing_detector.analyzer import AnalysisReport
 from phishing_detector.exceptions import InvalidURLError

@@ -1,11 +1,7 @@
 """Разбор параметров командной строки и запуск приложения.
 
-Модуль реализует CLI-интерфейс для проверки ссылок без графической
-оболочки.
-
 Владелец: Участник 4. ТЗ: ТЗ/Участник 4 — gui, main, запуск.md
 """
-
 import argparse
 import inspect
 import logging
@@ -20,7 +16,7 @@ def status_text(result) -> str:
     """Возвращает текстовую метку статуса проверки.
 
     Args:
-        result (CheckResult): результат одной проверки.
+        result (CheckResult): Результат одной проверки.
 
     Returns:
         str: «пропущено», «признак найден» или «в норме».
@@ -33,10 +29,18 @@ def status_text(result) -> str:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Создаёт парсер аргументов командной строки."""
+    """Создаёт парсер аргументов командной строки.
+
+    Returns:
+        argparse.ArgumentParser: Настроенный парсер аргументов.
+    """
     parser = argparse.ArgumentParser(description="Детектор фишинговых ссылок")
     parser.add_argument("url", nargs="?", help="Ссылка для проверки")
-    parser.add_argument("--cache-dir", help="Каталог кэша чёрных списков")
+    parser.add_argument(
+        "--cache-dir",
+        default=".cache",
+        help="Каталог кэша чёрных списков (по умолчанию .cache)",
+    )
     parser.add_argument("--log-file", help="Файл для записи логов")
     parser.add_argument("--weights", help="Путь к файлу весов")
     parser.add_argument("--timeout", type=float, default=5.0, help="Таймаут запросов")
@@ -47,7 +51,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def setup_logging(log_file=None) -> None:
-    """Настраивает логирование в файл и/или консоль."""
+    """Настраивает логирование в файл и/или консоль.
+
+    Args:
+        log_file (str | None): Путь к файлу логов или None.
+    """
     handlers = [logging.StreamHandler(sys.stderr)]
     if log_file:
         handlers.append(logging.FileHandler(log_file, encoding="utf-8"))
@@ -60,14 +68,29 @@ def setup_logging(log_file=None) -> None:
 
 
 def build_analyzer(args) -> Analyzer:
-    """Создаёт анализатор с параметрами из аргументов."""
-    weights = scoring.load_weights(args.weights)
+    """Создаёт анализатор с параметрами из аргументов.
+
+    Args:
+        args (argparse.Namespace): Разобранные аргументы CLI.
+
+    Returns:
+        Analyzer: Готовый экземпляр анализатора.
+
+    Raises:
+        ConfigError: Если не удалось загрузить веса или создать компоненты.
+    """
+    try:
+        weights = scoring.load_weights(args.weights)
+    except (OSError, ValueError) as exc:
+        raise ConfigError(f"не удалось загрузить веса: {exc}") from exc
+
     blacklists = None
     if not args.no_blacklist:
         try:
             from .blacklist import BlacklistManager
         except ImportError as exc:
             raise ConfigError("модуль blacklist недоступен") from exc
+
         sig = inspect.signature(BlacklistManager.__init__)
         kwargs = {}
         for name, value in (
@@ -78,10 +101,12 @@ def build_analyzer(args) -> Analyzer:
         ):
             if name in sig.parameters:
                 kwargs[name] = value
+
         try:
             blacklists = BlacklistManager(**kwargs)
         except (OSError, ValueError, TypeError) as exc:
             raise ConfigError(f"не удалось создать чёрный список: {exc}") from exc
+
     try:
         return Analyzer(
             weights=weights,
@@ -97,8 +122,8 @@ def run_console(analyzer: Analyzer, url: str, out=None) -> int:
     """Проверяет URL и печатает результат в консоль.
 
     Args:
-        analyzer: Готовый анализатор.
-        url: Проверяемая ссылка.
+        analyzer (Analyzer): Готовый анализатор.
+        url (str): Проверяемая ссылка.
         out: Поток вывода (по умолчанию sys.stdout).
 
     Returns:
@@ -119,6 +144,10 @@ def run_console(analyzer: Analyzer, url: str, out=None) -> int:
 
 def main(argv=None) -> int:
     """Точка входа CLI.
+
+    Args:
+        argv (list[str] | None): Список аргументов. Если не передан,
+            используется sys.argv[1:].
 
     Returns:
         int: 0 — чисто, 2 — подозрительно/опасно, 1 — ошибка.
