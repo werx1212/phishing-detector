@@ -58,18 +58,18 @@ def test_normalize_url_is_none():
 def test_extract_host_domain():
     """Проверяет, что при разборе ссылки извлекается
     домен без порта в нижнем регистре."""
-    assert extract_host("https://Example.COM:8443/x") == "example.com"
+    assert extract_host("https://Verity.COM:8443/x") == "verity.com"
 
-    assert extract_host("https://example.com") == "example.com"
+    assert extract_host("https://verity.com") == "verity.com"
 
 
 def test_extract_host_with_unsupported_scheme():
     """Проверяет, является ли схема http/https."""
     with pytest.raises(InvalidURLError):
-        extract_host("ftp://example.com")
+        extract_host("ftp://neverity.com")
 
     with pytest.raises(InvalidURLError):
-        extract_host("mailto:user@example.com")
+        extract_host("mailto:user@neverity.com")
 
 
 def test_extract_host_without_domain():
@@ -168,7 +168,7 @@ def test_check_url_length_more_than_100():
     """Проверяет, что длина ссылки > 100."""
     res = check_url_length(
         "http://example.com/oioioi6752dynastyprivethelloworld"
-        "ourprojectthebestlllallallallallallallallallallalll"
+        "ourprojectthebestveritylllallallallallallallallalll"
 )
     assert res.key == "url_length"
     assert res.triggered is True
