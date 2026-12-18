@@ -62,7 +62,6 @@ def test_load_weights_from_file(tmp_path):
         json.dumps({"ssl": 0.5}),
         encoding="utf-8"
     )
-
     res = load_weights(file)
     assert res["ssl"] == 0.5
     assert res["ip_address"] == 0.60
@@ -87,8 +86,8 @@ def test_load_weights_broken_json(tmp_path):
 
 def test_probability_no_signals_is_zero():
     """Проверяет вероятность при отсутствии подозрительных признаков."""
-    result = compute_probability([])
-    assert result == 0.0
+    res = compute_probability([])
+    assert res == 0.0
 
 
 def test_probability_single_signal_equals_weight():
