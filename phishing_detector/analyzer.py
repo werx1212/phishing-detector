@@ -78,7 +78,11 @@ def merge_result(results, result):
 
 
 def silent_log(message):
-    """Журнал по умолчанию: никуда не пишет."""
+    """Журнал по умолчанию: никуда не пишет.
+
+    Args:
+        message: Текст сообщения (игнорируется).
+    """
 
 
 class Analyzer:
@@ -100,26 +104,76 @@ class Analyzer:
         self.offline = offline
 
     def fetch_certificate(self, host):
-        """Получает сертификат сайта с нашим тайм-аутом."""
+        """Получает сертификат сайта с нашим тайм-аутом.
+
+        Args:
+            host: Домен или IP-адрес сайта.
+
+        Returns:
+            dict: Сертификат сайта.
+
+        Raises:
+            NetworkCheckError: Если подключиться не удалось.
+        """
         return network_checks.fetch_certificate(host, timeout=self.timeout)
 
     def follow_redirects(self, url):
-        """Проходит переадресации с нашим тайм-аутом."""
+        """Проходит переадресации с нашим тайм-аутом.
+
+        Args:
+            url: Ссылка со схемой.
+
+        Returns:
+            list[str]: Цепочка адресов от исходного до конечного.
+
+        Raises:
+            NetworkCheckError: Если открыть ссылку не удалось.
+        """
         return network_checks.follow_redirects(url, timeout=self.timeout)
 
     def check_ssl(self, url):
-        """Проверяет SSL-сертификат с нашим тайм-аутом."""
+        """Проверяет SSL-сертификат с нашим тайм-аутом.
+
+        Args:
+            url: Ссылка со схемой.
+
+        Returns:
+            CheckResult: Результат критерия ssl.
+
+        Raises:
+            NetworkCheckError: Если сертификат получить не удалось.
+        """
         return network_checks.check_ssl_certificate(
             url, cert_func=self.fetch_certificate)
 
     def check_https(self, url):
-        """Проверяет работу HTTPS с нашим тайм-аутом."""
+        """Проверяет работу HTTPS с нашим тайм-аутом.
+
+        Args:
+            url: Ссылка со схемой.
+
+        Returns:
+            CheckResult: Результат критерия no_https.
+
+        Raises:
+            NetworkCheckError: Если сайт недоступен.
+        """
         return network_checks.check_https_support(
             url, cert_func=self.fetch_certificate,
             redirect_func=self.follow_redirects)
 
     def check_redirects(self, url):
-        """Проверяет переадресацию с нашим тайм-аутом."""
+        """Проверяет переадресацию с нашим тайм-аутом.
+
+        Args:
+            url: Ссылка со схемой.
+
+        Returns:
+            CheckResult: Результат критерия redirects.
+
+        Raises:
+            NetworkCheckError: Если открыть ссылку не удалось.
+        """
         return network_checks.check_redirects(url, timeout=self.timeout)
 
     def network_steps(self):

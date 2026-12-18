@@ -165,7 +165,7 @@ class BlacklistManager:
         try:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
             self.cache_path(name).write_text(response.text, encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as exc:
+        except OSError as exc:
             raise BlacklistError(
                 f"не удалось сохранить список {name}: {exc}"
             ) from exc
