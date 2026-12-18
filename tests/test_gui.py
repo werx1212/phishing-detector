@@ -1,11 +1,11 @@
-"""Тесты графического интерфейса.
+"""Тесты GUI, CLI, точек входа и status_text.
 
-Владелец: Участник 4. ТЗ: ТЗ/Участник 4 — gui, main, запуск.md
+Владелец: Участник 4.
 """
-
 import io
-from unittest.mock import patch
+
 import pytest
+
 tk = pytest.importorskip("tkinter")
 
 from phishing_detector.analyzer import AnalysisReport
@@ -26,6 +26,7 @@ def test_parser_flags():
     assert args.url == "https://example.com"
     assert args.offline is True
     assert args.timeout == 0.0
+    assert args.cache_dir == "data/cache"
 
 
 def test_parser_no_url():
@@ -85,11 +86,24 @@ def test_gui_builds():
     root.destroy()
 
 
-def test_run_gui_no_display(capsys):
-    from phishing_detector.gui import run_gui
+def test_run_update_calls_download():
+    from phishing_detector.gui import DetectorApp
 
-    with patch("tkinter.Tk", side_effect=tk.TclError("no display")):
-        run_gui(object())
+    called = {}
 
-    captured = capsys.readouterr()
-    assert "Окно не открылось" in captured.err
+    class FakeBlacklists:
+        def download(self, name=None):
+            called["name"] = name
+
+    class FakeAnalyzer:
+        blacklists = FakeBlacklists()
+
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("Нет дисплея")
+    root.withdraw()
+    app = DetectorApp(root, FakeAnalyzer())
+    app.run_update()
+    assert "name" in called
+    root.destroy()

@@ -5,6 +5,7 @@
 import argparse
 import inspect
 import logging
+import os
 import sys
 
 from .analyzer import Analyzer
@@ -38,8 +39,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("url", nargs="?", help="Ссылка для проверки")
     parser.add_argument(
         "--cache-dir",
-        default=".cache",
-        help="Каталог кэша чёрных списков (по умолчанию .cache)",
+        default="data/cache",
+        help="Каталог кэша чёрных списков (по умолчанию data/cache)",
     )
     parser.add_argument("--log-file", help="Файл для записи логов")
     parser.add_argument("--weights", help="Путь к файлу весов")
@@ -91,10 +92,16 @@ def build_analyzer(args) -> Analyzer:
         except ImportError as exc:
             raise ConfigError("модуль blacklist недоступен") from exc
 
+        cache_dir = args.cache_dir or "data/cache"
+        try:
+            os.makedirs(cache_dir, exist_ok=True)
+        except OSError as exc:
+            raise ConfigError(f"не удалось создать каталог кэша: {exc}") from exc
+
         sig = inspect.signature(BlacklistManager.__init__)
         kwargs = {}
         for name, value in (
-            ("cache_dir", args.cache_dir),
+            ("cache_dir", cache_dir),
             ("cache_ttl", args.cache_ttl),
             ("timeout", args.timeout),
             ("offline", args.offline),

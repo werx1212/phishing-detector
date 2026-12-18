@@ -5,6 +5,7 @@
 
 Владелец: Участник 4. ТЗ: ТЗ/Участник 4 — gui, main, запуск.md
 """
+import inspect
 import queue
 import sys
 import threading
@@ -50,13 +51,20 @@ class DetectorApp:
         self.root.after(POLL_MS, self.poll_events)
 
     def build_input(self) -> None:
-        """Создаёт поле ввода URL и кнопку запуска проверки."""
+        """Создаёт поле ввода URL и кнопки управления."""
         self.url_var = tk.StringVar()
         frame = ttk.Frame(self.root, padding=8)
         frame.pack(fill="x")
         ttk.Entry(frame, textvariable=self.url_var).pack(fill="x", pady=(0, 6))
-        self.check_btn = ttk.Button(frame, text="Проверить", command=self.start_check)
-        self.check_btn.pack(anchor="w")
+
+        btn_frame = ttk.Frame(frame)
+        btn_frame.pack(fill="x")
+        self.check_btn = ttk.Button(btn_frame, text="Проверить", command=self.start_check)
+        self.check_btn.pack(side="left")
+        self.update_btn = ttk.Button(
+            btn_frame, text="Обновить списки", command=self.start_update
+        )
+        self.update_btn.pack(side="left", padx=(8, 0))
 
     def build_result(self) -> None:
         """Создаёт строку для вывода итогового результата."""
@@ -98,7 +106,8 @@ class DetectorApp:
         Args:
             busy (bool): True — заблокировать, False — разблокировать.
         """
-        self.check_btn.config(state="disabled" if busy else "normal")
+        state = "disabled" if busy else "normal"
+        self.check_btn.config(state=state)
 
     def queue_log(self, message: str) -> None:
         """Кладёт сообщение в очередь для главного потока.
@@ -151,6 +160,71 @@ class DetectorApp:
             self.queue.put(("error", str(exc)))
         except Exception as exc:
             self.queue.put(("error", f"Неожиданная ошибка: {exc}"))
+
+    def start_update(self) -> None:
+        """Запускает обновление чёрных списков в фоновом потоке."""
+        self.queue_log("Обновление чёрных списков...")
+        threading.Thread(target=self.run_update, daemon=True).start()
+
+    def _list_names(self, blacklists) -> list:
+        """Пытается определить имена списков у BlacklistManager.
+
+        Args:
+            blacklists: Экземпляр BlacklistManager.
+
+        Returns:
+            list: Список имён списков или пустой список.
+        """
+        for attr in ("LISTS", "SOURCES", "URLS", "names", "sources", "lists"):
+            val = getattr(blacklists, attr, None)
+            if val:
+                return list(val.keys()) if isinstance(val, dict) else list(val)
+        try:
+            from . import blacklist as bl_mod
+            for attr in ("LISTS", "SOURCES", "URLS", "DEFAULT_LISTS"):
+                val = getattr(bl_mod, attr, None)
+                if val:
+                    return list(val.keys()) if isinstance(val, dict) else list(val)
+        except ImportError:
+            pass
+        return []
+
+    def run_update(self) -> None:
+        """Обновляет чёрные списки через BlacklistManager в фоне."""
+        blacklists = getattr(self.analyzer, "blacklists", None)
+        if blacklists is None:
+            self.queue_log("Чёрные списки отключены")
+            return
+        try:
+            updater = (
+                getattr(blacklists, "update_all", None)
+                or getattr(blacklists, "update", None)
+                or getattr(blacklists, "refresh", None)
+                or getattr(blacklists, "download_all", None)
+            )
+            if callable(updater):
+                updater()
+            elif callable(getattr(blacklists, "download", None)):
+                names = self._list_names(blacklists)
+                sig = inspect.signature(blacklists.download)
+                required = [
+                    p for p in sig.parameters.values()
+                    if p.name != "self" and p.default is p.empty
+                ]
+                if not required:
+                    blacklists.download()
+                elif names:
+                    for name in names:
+                        blacklists.download(name)
+                else:
+                    blacklists.download()
+            else:
+                raise PhishingDetectorError("обновление чёрных списков не поддерживается")
+            self.queue_log("Чёрные списки обновлены")
+        except PhishingDetectorError as exc:
+            self.queue.put(("error", str(exc)))
+        except Exception as exc:
+            self.queue.put(("error", f"Ошибка обновления списков: {exc}"))
 
     def show_report(self, report) -> None:
         """Отображает отчёт анализатора в интерфейсе.
