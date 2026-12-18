@@ -56,9 +56,9 @@ def normalize_url(raw_url):
 
             if "://" not in raw_url:
                 raw_url = "http://" + raw_url
-                
+
             return raw_url
-                                     
+
         else:
             raise InvalidURLError("Ссылка не введена")
     else:
@@ -85,19 +85,19 @@ def extract_host(url) -> str:
 
     if urlsplit(url).scheme not in ("http", "https"):
         raise InvalidURLError("Схема не https или http")
-        
+
     if host is None:
-            raise InvalidURLError("В ссылке не указан домен")
+        raise InvalidURLError("В ссылке не указан домен")
 
     return host.lower()
 
 
 def _parse_ip(host):
     """Понимает, является ли домен IP-адресом, в том числе в скрытой записи.
-    
+
     Args:
         host (str): ссылка, введённая пользователем.
-    
+
     Returns:
         IPv4Address или IPv6Address, если host является обычным IP;
         IPv4Address, если это число в десятичной или hex-записи;
@@ -106,7 +106,7 @@ def _parse_ip(host):
     try:
         ipp = ipaddress.ip_address(host)
         return ipp
-    
+
     except ValueError:
         pass
 
@@ -122,17 +122,17 @@ def _parse_ip(host):
     try:
         ipv4 = ipaddress.IPv4Address(ip)
         return ipv4
-    
+
     except ValueError:
         return None
 
 
 def check_ip_address(url):
     """Проверяет наличие IP-адреса вместо домена.
-        
+
     Args:
         url (str): ссылка, введённая пользователем.
-        
+
     Returns:
         объект - CheckResult, ключ - ip_address.
     """
@@ -146,7 +146,7 @@ def check_ip_address(url):
             triggered=False,
             severity=0.0,
             details=f"Используется доменное имя: {host}")
-    
+
     else:
         return CheckResult(
             key="ip_address",
@@ -158,10 +158,10 @@ def check_ip_address(url):
 
 def check_url_length(url):
     """Проверяет длину ссылки.
-            
+
     Args:
         url (str): ссылка, введённая пользователем.
-            
+
     Returns:
         объект - CheckResult, ключ - url_length.
     """
@@ -174,7 +174,7 @@ def check_url_length(url):
             triggered=True,
             severity=1.0,
             details=f"Длина: {length}, норма до 75")
-    
+
     elif length > SUSPICIOUS_LENGTH:
         return CheckResult(
             key="url_length",
@@ -182,7 +182,7 @@ def check_url_length(url):
             triggered=True,
             severity=0.5,
             details=f"Длина: {length}, норма до 75")
-    
+
     else:
         return CheckResult(
             key="url_length",
@@ -194,10 +194,10 @@ def check_url_length(url):
 
 def check_hyphens_punycode(url):
     """Ищет в домене много дефисов и punycode.
-                
+
     Args:
         url (str): ссылка, введённая пользователем.
-                
+
     Returns:
         объект - CheckResult, ключ - hyphens.
     """
@@ -226,7 +226,7 @@ def check_hyphens_punycode(url):
             triggered=True,
             severity=severity,
             details=";".join(found))
-    
+
     else:
         return CheckResult(
             key="hyphens",
@@ -238,10 +238,10 @@ def check_hyphens_punycode(url):
 
 def check_https(url):
     """Предварительно проверяет, написано ли "https://".
-                    
+
     Args:
         url (str): ссылка, введённая пользователем.
-                    
+
     Returns:
         объект - CheckResult, ключ - no_https.
     """
@@ -255,7 +255,7 @@ def check_https(url):
             triggered=True,
             severity=1.0,
             details=f"По виду ссылки: используется {scheme}, а не https")
-    
+
     else:
         return CheckResult(
             key="no_https",
@@ -267,10 +267,10 @@ def check_https(url):
 
 def replace_homoglyphs(text) -> str:
     """Каждый символ строки заменяет по словарю HOMOGLYPHS
-                        
+
     Args:
         text(str): строка, в которой нужно заменить символы-гомоглифы.
-                        
+
     Returns:
         str: строка с заменёнными символами.
     """
@@ -289,10 +289,10 @@ def replace_homoglyphs(text) -> str:
 
 def _mixed_scripts(label) -> bool:
     """Проверяет, есть ли в метке и латинские, и нелатинские буквы.
-                            
+
     Args:
         label(str): строка, в которой идет проверка букв.
-                            
+
     Returns:
         bool: True или False.
     """
@@ -302,10 +302,10 @@ def _mixed_scripts(label) -> bool:
     for symbol in label:
 
         if symbol.isalpha():
-        
+
             if symbol.isascii():
                 eng = True
-                
+
             else:
                 no_eng = True
 
@@ -314,10 +314,10 @@ def _mixed_scripts(label) -> bool:
 
 def _decode_label(label) -> str:
     """Декодирует Punycode.
-                                
+
     Args:
         label(str): метка домена.
-                                
+
     Returns:
         str: декодированная метка или исходная, если декодирование не удалось.
     """
@@ -325,7 +325,7 @@ def _decode_label(label) -> str:
 
         try:
             return label.encode("ascii").decode("idna")
-        
+
         except UnicodeError:
             return label
 
@@ -334,16 +334,16 @@ def _decode_label(label) -> str:
 
 def check_homoglyphs(url):
     """Ищет подмену символов в домене.
-                        
+
     Args:
         url (str): ссылка, введённая пользователем.
-                        
+
     Returns:
         объект - CheckResult, ключ - homoglyphs.
     """
     host = extract_host(url)
     is_it_ip = _parse_ip(host)
-    
+
     if is_it_ip:
         return CheckResult(
             key="homoglyphs",
@@ -351,16 +351,16 @@ def check_homoglyphs(url):
             triggered=False,
             severity=0.0,
             details="Проверка не нужна")
-    
+
     label = host.split(".")
-    suspicious_matches = []
+    susp_matches = []
 
     for domain_label in label:
 
         dec = _decode_label(domain_label)
 
         if _mixed_scripts(dec):
-            suspicious_matches.append(f"Найдено смешение букв в {dec}")
+            susp_matches.append(f"Найдено смешение букв в {dec}")
             continue
         else:
             dec = dec.split("-")
@@ -372,11 +372,11 @@ def check_homoglyphs(url):
             if normalized_word in KNOWN_BRANDS:
 
                 if normalized_word != word:
-                    suspicious_matches.append(f"{word} похоже на {normalized_word}")
+                    susp_matches.append(f"{word} похоже на {normalized_word}")
 
-    suspicious_details = '; '.join(suspicious_matches)
+    suspicious_details = '; '.join(susp_matches)
 
-    if suspicious_matches:
+    if susp_matches:
         return CheckResult(
             key="homoglyphs",
             title="Проверка гомоглифов",
@@ -404,10 +404,10 @@ STATIC_CHECKS = (
 def run_static_checks(url):
     """Вызывает по очереди все функции из STATIC_CHECKS
     и возвращает список результатов.
-                            
+
     Args:
         url (str): ссылка, введённая пользователем.
-                            
+
     Returns:
         list[CheckResult]: результаты пяти статических проверок.
     """

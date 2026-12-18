@@ -5,9 +5,9 @@
 import ipaddress
 import pytest
 from phishing_detector.static_checks import (
-    normalize_url, 
+    normalize_url,
     extract_host,
-    _parse_ip, 
+    _parse_ip,
     check_ip_address,
     check_url_length,
     check_hyphens_punycode,
@@ -28,15 +28,14 @@ def test_normalize_url():
 
 
 def test_normalize_url_without_http():
-    """Проверяет, добавление схемы http:// при её отсутствии и 
-    приводит ссылку к корректному виду.
-    """
+    """Проверяет, добавление схемы http:// при её отсутствии и
+    приводит ссылку к корректному виду."""
     assert normalize_url("  example.com ") == "http://example.com"
 
 
 def test_normalize_url_is_empty():
     """Проверяет, является ли введённая ссылка пустой/пробелом."""
-    
+
     with pytest.raises(InvalidURLError):
         normalize_url("   ")
 
@@ -57,9 +56,8 @@ def test_normalize_url_is_none():
 
 
 def test_extract_host_domain():
-    """Проверяет, что при разборе ссылки извлекается 
-    домен без порта в нижнем регистре.
-    """
+    """Проверяет, что при разборе ссылки извлекается
+    домен без порта в нижнем регистре."""
     assert extract_host("https://Example.COM:8443/x") == "example.com"
 
     assert extract_host("https://example.com") == "example.com"
@@ -85,25 +83,24 @@ def test_extract_host_without_domain():
 
 def test_parse_ip_ipv4_ipv6():
     """Проверяет, является ли хост IPv4/IPv6."""
-    assert _parse_ip("192.168.1.1") == \
-        ipaddress.IPv4Address("192.168.1.1")
+    res1 = _parse_ip("192.168.1.1")
+    assert res1 == ipaddress.IPv4Address("192.168.1.1")
 
-    assert _parse_ip("2001:0db8:85a3:0000:0000:8a2e:0370:7334") == \
-        ipaddress.IPv6Address("2001:0db8:85a3:0000:0000:8a2e:0370:7334")
+    res2 = _parse_ip("2001:0db8:85a3:0000:0000:8a2e:0370:7334")
+    assert res2 == ipaddress.IPv6Address("2001:0db8:85a3:0000:0000:8a2e:0370:7334")
 
 
 def test_parse_ip_decimal_ipv4():
     """Проверяет, является ли хост десятичной записью IPv4-адреса."""
-    assert _parse_ip("3232235777") == \
-        ipaddress.IPv4Address("192.168.1.1")
+    res = _parse_ip("3232235777")
+    assert res == ipaddress.IPv4Address("192.168.1.1")
 
 
 def test_parse_ip_hex_ipv4():
-    """Проверяет, является ли хост 
-    шестнадцатеричной записью IPv4-адреса.
-    """
-    assert _parse_ip("0xC0A80101") == \
-        ipaddress.IPv4Address("192.168.1.1")
+    """Проверяет, является ли хост
+    шестнадцатеричной записью IPv4-адреса."""
+    res = _parse_ip("0xC0A80101")
+    assert res == ipaddress.IPv4Address("192.168.1.1")
 
 
 def test_parse_ip_str_domain():
@@ -113,7 +110,6 @@ def test_parse_ip_str_domain():
 
 def test_parse_ip_host_out_of_range():
     """Проверяет, что слишком длинный хост не преобразуется в IPv4."""
-
     assert _parse_ip("4294967296") is None
 
 
@@ -124,8 +120,8 @@ def test_parse_ip_negative():
 
 def test_parse_ip_border():
     """Проверяет границу диапазона."""
-    assert _parse_ip("4294967295") == \
-        ipaddress.IPv4Address("255.255.255.255")
+    res = _parse_ip("4294967295")
+    assert res == ipaddress.IPv4Address("255.255.255.255")
 
 
 def test_check_ip_address_found():
@@ -152,9 +148,8 @@ def test_check_ip_address_found():
 
 
 def test_check_ip_address_ip_in_path():
-    """Проверяет, что функция не находит IP-адрес в хосте, 
-    так как он есть только в пути.
-    """
+    """Проверяет, что функция не находит IP-адрес в хосте,
+    так как он есть только в пути."""
     res = check_ip_address("https://example.com/192.168.1.1")
     assert res.key == "ip_address"
     assert res.triggered is False
@@ -171,7 +166,10 @@ def test_check_ip_address_not_found():
 
 def test_check_url_length_more_than_100():
     """Проверяет, что длина ссылки > 100."""
-    res = check_url_length("http://example.com/oioioi6752dynastyprivethelloworldourprojectthebestlllallallallallallallallallallalll")
+    res = check_url_length(
+        "http://example.com/oioioi6752dynastyprivethelloworld"
+        "ourprojectthebestlllallallallallallallallallallalll"
+)
     assert res.key == "url_length"
     assert res.triggered is True
     assert res.severity == 1.0
@@ -211,8 +209,7 @@ def test_check_is_punycode():
 
 def test_no_punycode_or_many_hyphens():
     """Проверяет отсутствие punycode и
-    большого количества дефисов.
-    """
+    большого количества дефисов."""
     res = check_hyphens_punycode("http://my-site.ru")
     assert res.key == "hyphens"
     assert res.triggered is False
@@ -257,13 +254,13 @@ def test_replace_homoglyphs_changes():
 
 
 def test_mixed_scripts():
-    """Проверяет, что в строке присутствуют 
+    """Проверяет, что в строке присутствуют
     латинские и нелатинские буквы."""
     assert _mixed_scripts("gооgle") is True
 
 
 def test_no_mixed_scripts():
-    """Проверяет, что в строке отсутствует 
+    """Проверяет, что в строке отсутствует
     совмещение латинских и нелатинских букв."""
     assert _mixed_scripts("google") is False
 
@@ -343,8 +340,8 @@ def test_check_no_triggering():
 def test_run_static_checks():
     """Проверяет, что возвращаются результаты пяти статических проверок."""
     res = run_static_checks("https://google.com")
-    assert [el.key for el in res] == ["ip_address", "url_length", 
-        "hyphens", "no_https", "homoglyphs"]
+    assert [el.key for el in res] == ["ip_address", "url_length",
+    "hyphens", "no_https", "homoglyphs"]
     assert len(res) == 5
     assert type(res) is list
 
