@@ -102,6 +102,34 @@ class BlacklistManager:
         self._entries = {}
         self._hosts = {}
 
+    def check(self, url, log=None):
+        """Проверяет ссылку по чёрным спискам для анализатора.
+
+        Если списки ещё не загружены, сначала загружает их.
+
+        Args:
+            url: Ссылка для проверки.
+            log: Функция, которой передаются сообщения о ходе загрузки.
+
+        Returns:
+            CheckResult: Результат критерия blacklist.
+
+        Raises:
+            BlacklistError: Если ни один список загрузить не удалось.
+        """
+        if not self._entries:
+            self.update_all(log=log)
+        if not self._entries:
+            raise BlacklistError("чёрные списки недоступны: нет сети и кэша")
+        found = self.lookup(url)
+        if found:
+            return CheckResult("blacklist", "Чёрные списки", True, 1.0,
+                               "Ссылка найдена в списках: "
+                               + ", ".join(found))
+        return CheckResult("blacklist", "Чёрные списки", False, 0.0,
+                           "В списках не найдена ("
+                           + ", ".join(self._entries) + ")")
+
     def update_all(self, force=False, log=None):
         """Загружает все списки в память.
 
@@ -124,6 +152,17 @@ class BlacklistManager:
             if log:
                 log(f"Список {name}: {counts[name]} записей")
         return counts
+
+    def cache_path(self, name):
+        """Возвращает путь к файлу кэша для списка.
+
+        Args:
+            name: Название списка.
+
+        Returns:
+            Path: Путь вида <cache_dir>/<название маленькими буквами>.txt.
+        """
+        return self.cache_dir / f"{name.lower()}.txt"
 
     def is_fresh(self, name):
         """Проверяет, не устарел ли кэш списка.
@@ -213,17 +252,6 @@ class BlacklistManager:
         self._hosts[name] = hosts
         return urls
 
-    def cache_path(self, name):
-        """Возвращает путь к файлу кэша для списка.
-
-        Args:
-            name: Название списка.
-
-        Returns:
-            Path: Путь вида <cache_dir>/<название маленькими буквами>.txt.
-        """
-        return self.cache_dir / f"{name.lower()}.txt"
-
     def lookup(self, url):
         """Ищет ссылку в загруженных списках.
 
@@ -244,31 +272,3 @@ class BlacklistManager:
             if url in self._entries[name] or host in self._hosts[name]:
                 found.append(name)
         return found
-
-    def check(self, url, log=None):
-        """Проверяет ссылку по чёрным спискам для анализатора.
-
-        Если списки ещё не загружены, сначала загружает их.
-
-        Args:
-            url: Ссылка для проверки.
-            log: Функция, которой передаются сообщения о ходе загрузки.
-
-        Returns:
-            CheckResult: Результат критерия blacklist.
-
-        Raises:
-            BlacklistError: Если ни один список загрузить не удалось.
-        """
-        if not self._entries:
-            self.update_all(log=log)
-        if not self._entries:
-            raise BlacklistError("чёрные списки недоступны: нет сети и кэша")
-        found = self.lookup(url)
-        if found:
-            return CheckResult("blacklist", "Чёрные списки", True, 1.0,
-                               "Ссылка найдена в списках: "
-                               + ", ".join(found))
-        return CheckResult("blacklist", "Чёрные списки", False, 0.0,
-                           "В списках не найдена ("
-                           + ", ".join(self._entries) + ")")
